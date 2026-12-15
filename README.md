@@ -199,19 +199,14 @@ Limitations:
 
 ## Evaluations
 
-agentflow includes an evaluation harness for agents (`src/evals/`), built on the approach in Anthropic's [Demystifying evals for AI agents](https://www.anthropic.com/research/demystifying-evals-for-ai-agents). Grading one LLM response is not enough for an agent: it works over many turns, asks the user questions, calls tools and changes state, and an early mistake can carry through to the end. So the harness grades the whole run:
+agentflow includes an evaluation harness for agents (`src/evals/`), based on Anthropic's [Demystifying evals for AI agents](https://www.anthropic.com/research/demystifying-evals-for-ai-agents). An agent works over many turns, asks questions, calls tools and changes state, so the harness grades the whole run, not one response:
 
-- **The transcript:** every LLM call, tool call, handoff and question to the user, in order.
-- **The outcome:** the app's state when the trial ends, read directly. An agent that says "your refund is done" when no refund was recorded fails.
-- **The conversation:** a scripted or LLM-simulated user answers the agent's questions, so multi-turn and human-in-the-loop behaviour is tested, not just the first reply.
-- **Consistency:** each task runs several times; pass@k and pass^k show whether it succeeds at least once and every time.
+- **Multi-turn conversations:** a scripted or LLM-simulated user answers the agent's questions.
+- **The transcript:** every LLM call, tool call, handoff and question, in order.
+- **The outcome:** the app's final state, read directly. An agent that says "refund done" when none was recorded fails.
+- **Consistency:** each task runs several times, reported as pass@k and pass^k.
 
-How a run works:
-
-1. **Write a suite.** A YAML file lists tasks. Each task gives the opening message, how to seed the app's state, who plays the user (a script of fixed replies, or an LLM given a few facts about the user), the expected outcome, and which graders apply.
-2. **Run it.** Each task runs as several trials. In each trial an eval client plays the user over the same channel as the terminal and web clients, and records the transcript. Before the trial's state is cleaned up, state checks read the outcome, such as whether the ticket was resolved and a refund recorded.
-3. **Grade it.** Code graders check the transcript and the outcome: was a tool called, with valid arguments, did the ticket end up resolved. An LLM judge checks what the user was told against the expected key facts, and scores behaviour on rubric dimensions such as policy adherence. Each trial passes or fails, with the reasons.
-4. **Read the report.** Pass rate per task, pass@k (passed at least once) and pass^k (passed every time), and an HTML report where every number links to the trials and transcript events behind it. Two runs can be compared to catch regressions.
+How it works: a YAML suite defines the tasks. Each trial runs the agent against the simulated user and records the transcript and final state. Code graders and an LLM judge then grade them, and an HTML report links every number to the trials behind it.
 
 ```bash
 python -m src.evals run evals/suites/support_refunds.yaml   # run, grade and write the report
@@ -219,9 +214,9 @@ python -m src.evals grade  eval_runs/<run_id>               # re-grade without r
 python -m src.evals report eval_runs/<run_id> [--baseline eval_runs/<older_run_id>]
 ```
 
-The example suite, `evals/suites/support_refunds.yaml`, tests a mock refund agent (`examples/support_agent`) on three tasks: refund a late order, decline an out-of-policy one, and ask for a missing order number first. [`docs/eval-sample/report.html`](docs/eval-sample/report.html) is the report of one run, made with `gemma4:26b-a4b-it-q4_K_M` on Ollama as agent, simulated user and judge, 2 trials per task (download it and open it in a browser; [`report.md`](docs/eval-sample/report.md) is the Markdown version, [`overview.png`](docs/eval-sample/overview.png) a screenshot). In that run the agent failed the late-order refund both times: it asked for confirmation in its final answer, which ends the session, so no refund was made. The code graders caught this; the rubric alone scored the conversation as fine.
+Sample: [`docs/eval-sample/report.html`](docs/eval-sample/report.html) is one run of the example suite (`evals/suites/support_refunds.yaml`, a mock refund agent) with `gemma4:26b-a4b-it-q4_K_M` on Ollama, 2 trials per task. Download it and open it in a browser. In it the agent failed the late-order refund: it ended by asking for confirmation, so no refund was made. The code graders caught this; the LLM rubric alone scored the conversation as fine.
 
-Suite format, the list of graders, pass/fail rules, the trial lifecycle, running trials concurrently and the report's pages: [docs/evals.md](docs/evals.md).
+Details (suite format, graders, trial lifecycle, report pages): [docs/evals.md](docs/evals.md).
 
 ---
 
