@@ -8,7 +8,7 @@ agentflow is built from scratch in Python (no LangChain, LangGraph or AutoGen). 
 
 What it deliberately skips: native function-calling APIs (every backend speaks plain text in, one JSON action out) and per-agent orchestration code (routing, memory and human-in-the-loop are the framework's job).
 
-Includes an eval harness for multi-turn agent runs: a scripted or LLM-simulated user, code graders on the trajectory and on the app's end state, LLM judges, multi-trial runs with pass@k / pass^k, and HTML reports. See [Evaluations](#evaluations).
+Includes an evaluation harness for agents, not just LLM responses: it runs multi-turn conversations with a scripted or LLM-simulated user, grades the full transcript and the app's final state, and repeats each task to measure consistency (pass@k / pass^k). See [Evaluations](#evaluations).
 
 ---
 
@@ -199,11 +199,18 @@ Limitations:
 
 ## Evaluations
 
-agentflow includes an eval harness (`src/evals/`) that tests how a flow behaves over a whole multi-turn conversation, not only what it answers: what it did along the way, and the state it left behind.
+agentflow includes an evaluation harness for agents (`src/evals/`), built on the approach in Anthropic's [Demystifying evals for AI agents](https://www.anthropic.com/research/demystifying-evals-for-ai-agents). Grading one LLM response is not enough for an agent: it works over many turns, asks the user questions, calls tools and changes state, and an early mistake can carry through to the end. So the harness grades the whole run:
 
-1. **Write a suite.** A YAML file lists tasks. Each task gives the opening message, how to seed the app's state, who plays the user (a script of fixed replies, or an LLM given a few facts about the user), what a good outcome looks like, and which graders apply.
-2. **Run it.** Every task runs several times. In each trial an eval client plays the user, answering the agent's questions turn by turn over the same channel as the terminal and web clients, and records what happened: LLM calls, tool calls, handoffs, the agent's questions and its final answer. Before the trial's state is cleaned up, it also runs state checks: it reads what the agent actually changed, such as whether the ticket was resolved and a refund recorded.
-3. **Grade it.** Code graders check the trajectory and the end state: was a tool called, with valid arguments, did the ticket end up resolved. An LLM judge checks what the user was told against the expected key facts, and scores behaviour on rubric dimensions such as policy adherence. Each trial passes or fails, with the reasons.
+- **The transcript:** every LLM call, tool call, handoff and question to the user, in order.
+- **The outcome:** the app's state when the trial ends, read directly. An agent that says "your refund is done" when no refund was recorded fails.
+- **The conversation:** a scripted or LLM-simulated user answers the agent's questions, so multi-turn and human-in-the-loop behaviour is tested, not just the first reply.
+- **Consistency:** each task runs several times; pass@k and pass^k show whether it succeeds at least once and every time.
+
+How a run works:
+
+1. **Write a suite.** A YAML file lists tasks. Each task gives the opening message, how to seed the app's state, who plays the user (a script of fixed replies, or an LLM given a few facts about the user), the expected outcome, and which graders apply.
+2. **Run it.** Each task runs as several trials. In each trial an eval client plays the user over the same channel as the terminal and web clients, and records the transcript. Before the trial's state is cleaned up, state checks read the outcome, such as whether the ticket was resolved and a refund recorded.
+3. **Grade it.** Code graders check the transcript and the outcome: was a tool called, with valid arguments, did the ticket end up resolved. An LLM judge checks what the user was told against the expected key facts, and scores behaviour on rubric dimensions such as policy adherence. Each trial passes or fails, with the reasons.
 4. **Read the report.** Pass rate per task, pass@k (passed at least once) and pass^k (passed every time), and an HTML report where every number links to the trials and transcript events behind it. Two runs can be compared to catch regressions.
 
 ```bash
@@ -535,7 +542,7 @@ The framework's core is complete and working:
 - ✅ Human-in-the-loop via the async channel design
 - ✅ Multi-agent wiring via `>>` / `-` operator DSL, with a three-agent demo flow
 - ✅ Per-session storage and session resumption
-- ✅ Eval harness for multi-turn runs: scripted or LLM-simulated user, trajectory and end-state checks, LLM judges, multi-trial runs with pass@k / pass^k, HTML reports (see [Evaluations](#evaluations))
+- ✅ Agent eval harness: multi-turn runs with a scripted or LLM-simulated user, code graders on the transcript and final state, LLM judges, pass@k / pass^k, HTML reports (see [Evaluations](#evaluations))
 
 🔧 In progress:
 - Multi-turn sessions (stay open for follow-up queries until the user ends the session)
