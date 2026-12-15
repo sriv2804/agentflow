@@ -535,11 +535,11 @@ The framework's core is complete and working:
 - ✅ Human-in-the-loop via the async channel design
 - ✅ Multi-agent wiring via `>>` / `-` operator DSL, with a three-agent demo flow
 - ✅ Per-session storage and session resumption
+- ✅ Eval harness: code graders and LLM judges, multi-trial runs with pass@k / pass^k, HTML reports (see [Evaluations](#evaluations))
 
 🔧 In progress:
 - Multi-turn sessions (stay open for follow-up queries until the user ends the session)
 - `agentflow` CLI command (packaging)
-- Eval harness (tool-call correctness, task completion, HITL accuracy)
 - Conversation summarization
 
 ---
