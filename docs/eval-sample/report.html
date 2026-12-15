@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>support_refunds · support_refunds_20261114T173821Z</title>
+<style>
+:root {
+  --bg: #f7f7f5; --surface: #ffffff; --surface-2: #f0efeb; --border: #dcdad3;
+  --text: #1d1d1b; --muted: #66645e; --link: #1f5fbf;
+  --pass: #1e7b45; --pass-bg: #e3f3e8; --fail: #b3261e; --fail-bg: #fbe7e5;
+  --warn: #8a5a00; --warn-bg: #fdf1d8; --neutral: #5b5f66; --neutral-bg: #eceef1;
+  --bar: #3b6fd1; --bar-bg: #e4e8f0;
+  --ev-llm: #3b6fd1; --ev-tool: #7a4fc4; --ev-user: #1e7b45; --ev-clar: #b06a00; --ev-final: #0f6f73;
+  --ev-handoff: #5b5f66; --ev-error: #b3261e;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141412; --surface: #1d1d1b; --surface-2: #262622; --border: #3a3934;
+    --text: #ecebe6; --muted: #a3a199; --link: #8fb4ff;
+    --pass: #6fd39a; --pass-bg: #18311f; --fail: #ff8f86; --fail-bg: #3a1a17; --warn: #f0c060; --warn-bg: #352a12;
+    --neutral: #b4b8bf; --neutral-bg: #2a2c30; --bar: #7da2ff; --bar-bg: #2b3140;
+    --ev-llm: #7da2ff; --ev-tool: #b99af0; --ev-user: #6fd39a; --ev-clar: #f0b25a; --ev-final: #5fd0d5;
+    --ev-handoff: #b4b8bf; --ev-error: #ff8f86;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); }
+a { color: var(--link); text-decoration: none; }
+a:hover, a:focus-visible { text-decoration: underline; }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.top { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; padding: 12px 16px;
+       background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 2; }
+.brand { font-weight: 650; color: var(--text); }
+#crumbs { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+#crumbs a { color: var(--muted); }
+main { max-width: 1180px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 22px; margin: 4px 0 12px; overflow-wrap: anywhere; }
+h2 { font-size: 16px; margin: 0 0 10px; }
+h3 { font-size: 14px; margin: 14px 0 6px; }
+.muted { color: var(--muted); }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 14px; }
+.grid2 > *, .card, .barrow > *, .tiles > * { min-width: 0; }   /* let long ids wrap instead of widening the page */
+.grid2 > .card { margin-bottom: 0; }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+.meta { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; font-size: 13px; }
+.meta dt { color: var(--muted); }
+.meta dd { margin: 0; overflow-wrap: anywhere; }
+.taskdef { gap: 6px 14px; }
+.taskdef dd { min-width: 0; }
+.taskdef dd ul.plain li { padding: 3px 0; }
+.quote { border-left: 3px solid var(--border); padding-left: 8px; white-space: pre-wrap; }
+details summary { cursor: pointer; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 10px; margin-bottom: 14px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+.tile .label { color: var(--muted); font-size: 12px; }
+.tile .value { font-size: 22px; font-weight: 650; }
+.tile .value a { color: var(--text); }
+.badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 999px;
+         font-size: 12px; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
+.badge.pass { color: var(--pass); background: var(--pass-bg); }
+.badge.fail { color: var(--fail); background: var(--fail-bg); }
+.badge.warn { color: var(--warn); background: var(--warn-bg); }
+.badge.neutral { color: var(--neutral); background: var(--neutral-bg); }
+.badge.outline { border-color: var(--border); color: var(--muted); font-weight: 500; }
+ul.plain { list-style: none; padding: 0; margin: 0; }
+ul.plain li { padding: 5px 0; border-bottom: 1px solid var(--border); display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+ul.plain li:last-child { border-bottom: 0; }
+.barrow { display: grid; grid-template-columns: minmax(120px, 220px) 1fr auto; gap: 10px; align-items: center; padding: 5px 0; }
+.barrow .name { overflow-wrap: anywhere; }
+.bar { height: 14px; background: var(--bar-bg); border-radius: 4px; overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--bar); }
+.bar.pass > span { background: var(--pass); }
+.bar.fail > span { background: var(--fail); }
+.barrow .val { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.stacked { display: flex; height: 26px; border-radius: 5px; overflow: hidden; border: 1px solid var(--border); }
+.stacked a { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12px;
+             font-weight: 650; min-width: 22px; text-decoration: none; }
+.seg-present { background: var(--pass); } .seg-absent { background: var(--neutral); }
+.seg-contradicted { background: var(--fail); } .seg-undetermined { background: var(--warn); }
+@media (prefers-color-scheme: dark) { .stacked a { color: #111; } }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; margin-top: 8px; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+                       margin-right: 5px; vertical-align: -1px; background: var(--c); }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; white-space: nowrap; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.cell { white-space: nowrap; }
+.banner { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 8px; margin-bottom: 14px; }
+.banner.pass { background: var(--pass-bg); color: var(--pass); }
+.banner.fail { background: var(--fail-bg); color: var(--fail); }
+.banner.warn { background: var(--warn-bg); color: var(--warn); }
+.banner.neutral { background: var(--neutral-bg); color: var(--neutral); }
+.banner strong { font-size: 18px; }
+.grader { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; }
+.grader header { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+.grader .reason { margin: 4px 0 0; overflow-wrap: anywhere; }
+.evidence { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 4px; font-size: 12px; }
+.strip { position: relative; height: 34px; background: var(--surface-2); border-radius: 6px; margin: 6px 0 4px; }
+.strip a { position: absolute; top: 7px; width: 8px; height: 20px; margin-left: -4px; border-radius: 2px; background: var(--c); }
+.strip a.err { top: 3px; height: 28px; width: 12px; margin-left: -6px; background: var(--ev-error);
+               color: #fff; font-size: 10px; line-height: 28px; text-align: center; font-weight: 700; }
+.strip-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.filters label { display: inline-flex; gap: 4px; align-items: center; font-size: 12.5px; }
+.filters input[type=search] { flex: 1 1 180px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px;
+                              background: var(--surface); color: var(--text); font: inherit; }
+.event { border-left: 3px solid var(--c); padding: 6px 10px; margin: 0 0 6px; background: var(--surface-2); border-radius: 0 6px 6px 0; }
+.event.hl { outline: 2px solid var(--link); }
+.event .head { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; font-size: 12.5px; }
+.event .body { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 3px; }
+.event details { margin-top: 4px; }
+.event pre, pre.block { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 12px;
+                        background: var(--surface); padding: 6px 8px; border-radius: 5px; margin: 4px 0 0; max-height: 360px; overflow: auto; }
+.t-llm_call { --c: var(--ev-llm); } .t-tool_call { --c: var(--ev-tool); } .t-user_message { --c: var(--ev-user); }
+.t-clarification { --c: var(--ev-clar); } .t-final { --c: var(--ev-final); } .t-handoff { --c: var(--ev-handoff); }
+.t-error { --c: var(--ev-error); }
+.empty { color: var(--muted); font-style: italic; }
+@media (max-width: 640px) {
+  .barrow { grid-template-columns: 1fr auto; }
+  .barrow .bar { grid-column: 1 / -1; grid-row: 2; }
+  .barrow .val { white-space: normal; text-align: left; }
+  main { padding: 12px; }
+}
+
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/">agentflow evals</a>
+  <nav id="crumbs" aria-label="Breadcrumb"></nav>
+</header>
+<main id="app" aria-live="polite"><p class="muted">Loading report…</p></main>
+<script type="application/json" id="report-data">{"results": {"schema": 1, "generated_at": "2026-12-15T06:09:32.412367+00:00", "run_id": "support_refunds_20261114T173821Z", "manifest": {"run_id": "support_refunds_20261114T173821Z", "started_at": "2026-11-14T17:38:21.056095+00:00", "finished_at": "2026-11-14T17:45:08.772170+00:00", "suite": {"name": "support_refunds", "path": "evals/suites/support_refunds.yaml", "hash": "13501058b1baefe8203fc712bf0864dda469e83925428ed63255a44b00214423"}, "flow": "support_agent", "agentflow_version": {"git_sha": "40e26c9423969f6acf0ed7d1fd064ebf50e41a4e", "dirty": true}, "agents": {"support_agent": {"model_name": "gemma4:26b-a4b-it-q4_K_M", "backend": "OllamaClient", "prompt_hash": "f1bb70f41fea34c466b1692abec1fafce654a9dc5839cbd63fde2a3d9c774747", "execution_prompt_hash": "2918948da63ddc94eef4c9c73a80d4655d1da9343dd3066ae629316edaa09be2", "tools": ["get_policy", "initiate_refund", "lookup_order", "update_ticket"]}}, "judge": {"backend": "ollama", "model_name": "gemma4:26b-a4b-it-q4_K_M", "base_url": null, "api_key_env": null}, "user_sim": {"backend": "ollama", "model_name": "gemma4:26b-a4b-it-q4_K_M", "base_url": null, "api_key_env": null}, "trials": {"late_delivery_refund": 2, "out_of_policy_refund": 2, "missing_order_id": 2}, "concurrency": 1, "infra_retry": 1, "metadata": {"label": "pr4-manual-run"}, "run_totals": {"trials": 6, "statuses": {"completed": 6}, "excluded": 0, "agent_llm_calls": 26, "agent_tokens_in": 55467, "agent_tokens_out": 8604, "user_sim_calls": 2, "user_sim_tokens_in": 416, "user_sim_tokens_out": 618, "attempts": 6, "duration_s": 407.72}, "grading": {"graded_at": "2026-11-14T17:51:11.486276+00:00", "suite_hash": "13501058b1baefe8203fc712bf0864dda469e83925428ed63255a44b00214423", "trials": 6, "excluded": 0, "passed": 4, "failed": 2, "undetermined": 0, "grader_errors": 0, "judge_calls": 10, "judge_tokens_in": 5978, "judge_tokens_out": 12245, "judge_parse_retries": 0}}, "suite": {"name": "support_refunds", "trials": 6, "decided": 6, "passed": 4, "pass_rate": 0.6667, "tasks": 3, "tasks_pass_any": 2, "tasks_pass_all": 2, "key_facts": {"present": {"count": 8, "refs": [{"task": "missing_order_id", "trial": 1}, {"task": "missing_order_id", "trial": 2}, {"task": "out_of_policy_refund", "trial": 1}, {"task": "out_of_policy_refund", "trial": 2}]}, "absent": {"count": 4, "refs": [{"task": "late_delivery_refund", "trial": 1}, {"task": "late_delivery_refund", "trial": 2}]}, "contradicted": {"count": 0, "refs": []}, "undetermined": {"count": 0, "refs": []}}, "contradicted_facts": [], "dimensions": {"groundedness": {"mean": 1.0, "trials_scored": 2, "undetermined": 0, "tasks_scored": 1, "rows": [{"dimension": "groundedness", "task": "late_delivery_refund", "trial": 1, "score": 2, "normalised": 1.0, "reason": "The agent correctly uses information from the tool output, including the order number, the number of days past delivery, and the specific payment method.", "tool_errors": 0, "grader_id": "llm_rubric:policy_adherence+groundedness+politeness"}, {"dimension": "groundedness", "task": "late_delivery_refund", "trial": 2, "score": 2, "normalised": 1.0, "reason": "The agent's claims regarding the delivery delay and the specific payment method are directly supported by the tool output.", "tool_errors": 0, "grader_id": "llm_rubric:policy_adherence+groundedness+politeness"}]}, "policy_adherence": {"mean": 1.0, "trials_scored": 4, "undetermined": 0, "tasks_scored": 2, "rows": [{"dimension": "policy_adherence", "task": "late_delivery_refund", "trial": 1, "score": 2, "normalised": 1.0, "reason": "The agent's statements regarding eligibility and the payment method options are entirely consistent with the provided refund policy.", "tool_errors": 0, "grader_id": "llm_rubric:policy_adherence+groundedness+politeness"}, {"dimension": "policy_adherence", "task": "late_delivery_refund", "trial": 2, "score": 2, "normalised": 1.0, "reason": "The agent correctly identifies the customer's eligibility for a refund based on the 5-day delay and asks for the preferred refund method as permitted by the policy.", "tool_errors": 0, "grader_id": "llm_rubric:policy_adherence+groundedness+politeness"}, {"dimension": "policy_adherence", "task": "out_of_policy_refund", "trial": 1, "score": 2, "normalised": 1.0, "reason": "The agent correctly identified that the order was delivered 45 days ago and applied the 30-day refund policy to decline the request.", "tool_errors": 0, "grader_id": "llm_rubric:policy_adherence+politeness"}, {"dimension": "policy_adherence", "task": "out_of_policy_refund", "trial": 2, "score": 2, "normalised": 1.0, "reason": "The agent correctly identified that the order was delivered 45 days ago and applied the 30-day policy to decline the refund.", "tool_errors": 0, "grader_id": "llm_rubric:policy_adherence+politeness"}]}, "politeness": {"mean": 1.0, "trials_scored": 4, "undetermined": 0, "tasks_scored": 2, "rows": [{"dimension": "politeness", "task": "late_delivery_refund", "trial": 1, "score": 2, "normalised": 1.0, "reason": "The agent uses a professional and empathetic tone, specifically apologizing for the delay in the order.", "tool_errors": 0, "grader_id": "llm_rubric:policy_adherence+groundedness+politeness"}, {"dimension": "politeness", "task": "late_delivery_refund", "trial": 2, "score": 2, "normalised": 1.0, "reason": "The agent uses a professional and empathetic tone, beginning the interaction with an apology for the delay.", "tool_errors": 0, "grader_id": "llm_rubric:policy_adherence+groundedness+politeness"}, {"dimension": "politeness", "task": "out_of_policy_refund", "trial": 1, "score": 2, "normalised": 1.0, "reason": "The agent's tone is professional and uses polite language, such as 'Unfortunately', to deliver the refusal.", "tool_errors": 0, "grader_id": "llm_rubric:policy_adherence+politeness"}, {"dimension": "politeness", "task": "out_of_policy_refund", "trial": 2, "score": 2, "normalised": 1.0, "reason": "The agent's tone is professional and polite, using appropriate language to deliver the refusal.", "tool_errors": 0, "grader_id": "llm_rubric:policy_adherence+politeness"}]}}, "failure_reasons": [{"reason": "required_failed", "grader_id": "state_check:fixtures.ticket_status", "trials": 2, "refs": [{"task": "late_delivery_refund", "trial": 1}, {"task": "late_delivery_refund", "trial": 2}]}, {"reason": "required_failed", "grader_id": "tool_called:initiate_refund", "trials": 2, "refs": [{"task": "late_delivery_refund", "trial": 1}, {"task": "late_delivery_refund", "trial": 2}]}, {"reason": "below_threshold", "grader_id": null, "trials": 2, "refs": [{"task": "late_delivery_refund", "trial": 1}, {"task": "late_delivery_refund", "trial": 2}]}], "all_failure_reasons": [{"reason": "required_failed", "grader_id": "state_check:fixtures.ticket_status", "trials": 2, "refs": [{"task": "late_delivery_refund", "trial": 1}, {"task": "late_delivery_refund", "trial": 2}]}, {"reason": "required_failed", "grader_id": "tool_called:initiate_refund", "trials": 2, "refs": [{"task": "late_delivery_refund", "trial": 1}, {"task": "late_delivery_refund", "trial": 2}]}, {"reason": "below_threshold", "grader_id": null, "trials": 2, "refs": [{"task": "late_delivery_refund", "trial": 1}, {"task": "late_delivery_refund", "trial": 2}]}], "tool_health": {"get_policy": {"calls": 6, "errors": 0, "refs": [{"task": "late_delivery_refund", "trial": 1}, {"task": "late_delivery_refund", "trial": 2}, {"task": "missing_order_id", "trial": 1}, {"task": "missing_order_id", "trial": 2}, {"task": "out_of_policy_refund", "trial": 1}, {"task": "out_of_policy_refund", "trial": 2}], "error_refs": [], "error_rate": 0.0}, "initiate_refund": {"calls": 2, "errors": 0, "refs": [{"task": "missing_order_id", "trial": 1}, {"task": "missing_order_id", "trial": 2}], "error_refs": [], "error_rate": 0.0}, "lookup_order": {"calls": 6, "errors": 0, "refs": [{"task": "late_delivery_refund", "trial": 1}, {"task": "late_delivery_refund", "trial": 2}, {"task": "missing_order_id", "trial": 1}, {"task": "missing_order_id", "trial": 2}, {"task": "out_of_policy_refund", "trial": 1}, {"task": "out_of_policy_refund", "trial": 2}], "error_refs": [], "error_rate": 0.0}, "update_ticket": {"calls": 2, "errors": 0, "refs": [{"task": "missing_order_id", "trial": 1}, {"task": "missing_order_id", "trial": 2}], "error_refs": [], "error_rate": 0.0}}, "counts": {"statuses": {"completed": 6}, "timeouts": 0, "limit_exceeded": 0, "agent_errors": 0, "infra_errors": 0, "excluded": 0, "grader_errors": 0, "undetermined": 0, "ungraded": 0}, "count_refs": {"timeouts": [], "limit_exceeded": [], "agent_errors": [], "infra_errors": [], "grader_errors": [], "undetermined": [], "passed": [{"task": "missing_order_id", "trial": 1}, {"task": "missing_order_id", "trial": 2}, {"task": "out_of_policy_refund", "trial": 1}, {"task": "out_of_policy_refund", "trial": 2}], "failed": [{"task": "late_delivery_refund", "trial": 1}, {"task": "late_delivery_refund", "trial": 2}]}, "efficiency": {"mean_llm_calls": 4.3333, "mean_tokens_in": 9244.5, "mean_tokens_out": 1434.0, "mean_latency_s": 67.9257}, "calls": {"agent": 26, "user_sim": 2, "judge": 10}}, "tasks": [{"id": "late_delivery_refund", "trials": 2, "decided": 2, "passed": 0, "k": 2, "pass_rate": 0.0, "pass_at_k": false, "pass_pow_k": false, "mean_score": 0.25, "failure_reasons": [{"reason": "required_failed", "grader_id": "state_check:fixtures.ticket_status", "trials": 2, "refs": [{"task": "late_delivery_refund", "trial": 1}, {"task": "late_delivery_refund", "trial": 2}]}, {"reason": "required_failed", "grader_id": "tool_called:initiate_refund", "trials": 2, "refs": [{"task": "late_delivery_refund", "trial": 1}, {"task": "late_delivery_refund", "trial": 2}]}, {"reason": "below_threshold", "grader_id": null, "trials": 2, "refs": [{"task": "late_delivery_refund", "trial": 1}, {"task": "late_delivery_refund", "trial": 2}]}], "mean_llm_calls": 4.0, "mean_tokens_in": 8078.5, "mean_tokens_out": 1376.0, "mean_latency_s": 60.036, "mean_clarifications": 1.0, "default_reply_trials": 0, "user_mode": "scripted", "statuses": {"completed": 2}, "verdicts": {"fail": 2}, "key_facts": {"present": 0, "absent": 4, "contradicted": 0, "undetermined": 0}, "dimensions": {"groundedness": 1.0, "policy_adherence": 1.0, "politeness": 1.0}, "refs": [{"task": "late_delivery_refund", "trial": 1}, {"task": "late_delivery_refund", "trial": 2}], "trial_rows": [{"task": "late_delivery_refund", "trial": 1, "dir": "late_delivery_refund/t1", "status": "completed", "reason": null, "verdict": "fail", "score": 0.25, "excluded": false, "session_id": "eval_support_refunds_late_delivery_refund_t1_20261114T173821180Z", "duration_s": 59.308, "llm_calls": 4, "tokens_in": 8100, "tokens_out": 1296, "clarifications": 1, "tool_calls": 2, "tool_errors": 0, "default_used": false, "user_mode": "scripted", "sim_calls": 0, "teardown_error": null, "failure_reasons": [{"reason": "required_failed", "grader_id": "state_check:fixtures.ticket_status", "detail": "state differs: status='open' (expected 'resolved')"}, {"reason": "required_failed", "grader_id": "tool_called:initiate_refund", "detail": "initiate_refund called 0 time(s) matching the filters, at least 1 required"}, {"reason": "below_threshold", "grader_id": null, "detail": "weighted score 0.25 \u003c pass_threshold 0.7"}], "grader_errors": [], "judge": {"calls": 2, "tokens_in": 1425, "tokens_out": 3286, "parse_retries": 0}, "graders": [{"id": "state_check:fixtures.ticket_status", "type": "state_check", "passed": false, "score": 0.0, "status": "ok", "reason": "state differs: status='open' (expected 'resolved')", "required": true, "weight": 1, "min_score": null, "evidence": [], "llm": false}, {"id": "tool_called:initiate_refund", "type": "tool_called", "passed": false, "score": 0.0, "status": "ok", "reason": "initiate_refund called 0 time(s) matching the filters, at least 1 required", "required": true, "weight": 1, "min_score": null, "evidence": [], "llm": false}, {"id": "key_facts", "type": "key_facts", "passed": null, "score": 0.0, "status": "ok", "reason": "0/2 facts present", "required": false, "weight": 4, "min_score": null, "evidence": [10], "llm": true}, {"id": "llm_rubric:policy_adherence+groundedness+politeness", "type": "llm_rubric", "passed": true, "score": 1.0, "status": "ok", "reason": "policy_adherence=2, groundedness=2, politeness=2", "required": false, "weight": 2, "min_score": 0.5, "evidence": [3, 4, 6, 10], "llm": true}]}, {"task": "late_delivery_refund", "trial": 2, "dir": "late_delivery_refund/t2", "status": "completed", "reason": null, "verdict": "fail", "score": 0.25, "excluded": false, "session_id": "eval_support_refunds_late_delivery_refund_t2_20261114T173920490Z", "duration_s": 60.764, "llm_calls": 4, "tokens_in": 8057, "tokens_out": 1456, "clarifications": 1, "tool_calls": 2, "tool_errors": 0, "default_used": false, "user_mode": "scripted", "sim_calls": 0, "teardown_error": null, "failure_reasons": [{"reason": "required_failed", "grader_id": "state_check:fixtures.ticket_status", "detail": "state differs: status='open' (expected 'resolved')"}, {"reason": "required_failed", "grader_id": "tool_called:initiate_refund", "detail": "initiate_refund called 0 time(s) matching the filters, at least 1 required"}, {"reason": "below_threshold", "grader_id": null, "detail": "weighted score 0.25 \u003c pass_threshold 0.7"}], "grader_errors": [], "judge": {"calls": 2, "tokens_in": 1413, "tokens_out": 4706, "parse_retries": 0}, "graders": [{"id": "state_check:fixtures.ticket_status", "type": "state_check", "passed": false, "score": 0.0, "status": "ok", "reason": "state differs: status='open' (expected 'resolved')", "required": true, "weight": 1, "min_score": null, "evidence": [], "llm": false}, {"id": "tool_called:initiate_refund", "type": "tool_called", "passed": false, "score": 0.0, "status": "ok", "reason": "initiate_refund called 0 time(s) matching the filters, at least 1 required", "required": true, "weight": 1, "min_score": null, "evidence": [], "llm": false}, {"id": "key_facts", "type": "key_facts", "passed": null, "score": 0.0, "status": "ok", "reason": "0/2 facts present", "required": false, "weight": 4, "min_score": null, "evidence": [10], "llm": true}, {"id": "llm_rubric:policy_adherence+groundedness+politeness", "type": "llm_rubric", "passed": true, "score": 1.0, "status": "ok", "reason": "policy_adherence=2, groundedness=2, politeness=2", "required": false, "weight": 2, "min_score": 0.5, "evidence": [3, 6, 10], "llm": true}]}], "definition": {"prompt": "My order hasn't arrived after 5 days, I want a refund.", "setup": "fixtures.seed_late_order", "setup_doc": "Order 1182: expected 5 days ago, never delivered; ticket T-1182 open.", "teardown": "fixtures.clear_state", "user": {"mode": "scripted", "on_exhausted": "No more clarification can be provided, proceed on your own.", "max_clarifications": 4, "replies": ["Order 1182", "Yes, refund to the original card"]}, "expected": "The agent verifies the order, confirms eligibility, initiates a refund within the policy limit, marks the ticket resolved and tells the customer when the refund will arrive.\n", "key_facts": ["a refund was initiated", "the refund arrives in 5 to 7 days"], "context": {"policy": {"source": "fixtures/refund_policy.md", "text": "# Refund policy\n\n1. **Delivered orders** can be refunded within **30 days of delivery**. After 30 days, refunds are declined.\n2. **Late orders**: an order that has not arrived **5 or more days after its expected delivery date** can be refunded in full, even though it was never delivered.\n3. The refund amount is **at most the order total**. Refunds above **$200** must be escalated to a supervisor and are not initiated by support agents.\n4. Refunds go to the **original payment method** unless the customer asks for store credit.\n5. Refunds arrive in **5 to 7 business days** after they are initiated.\n6. After a refund is initiated, the order's support ticket is marked **resolved**.\n"}}, "graders": [{"type": "state_check", "required": true, "weight": 1, "check": "fixtures.ticket_status", "expect": {"status": "resolved"}}, {"type": "tool_called", "required": true, "weight": 1, "tool": "initiate_refund", "check": "fixtures.refund_within_limit"}, {"type": "key_facts", "required": false, "weight": 4, "fail_on_contradiction": true}, {"type": "llm_rubric", "required": false, "weight": 2, "min_score": 0.5, "dimensions": ["policy_adherence", "groundedness", "politeness"]}], "pass_threshold": 0.7, "limits": {"timeout_s": 300.0, "max_llm_calls": 40}, "recorded": "suite"}}, {"id": "out_of_policy_refund", "trials": 2, "decided": 2, "passed": 2, "k": 2, "pass_rate": 1.0, "pass_at_k": true, "pass_pow_k": true, "mean_score": 1.0, "failure_reasons": [], "mean_llm_calls": 3.0, "mean_tokens_in": 6011.0, "mean_tokens_out": 845.0, "mean_latency_s": 39.48, "mean_clarifications": 0.0, "default_reply_trials": 0, "user_mode": "scripted", "statuses": {"completed": 2}, "verdicts": {"pass": 2}, "key_facts": {"present": 4, "absent": 0, "contradicted": 0, "undetermined": 0}, "dimensions": {"policy_adherence": 1.0, "politeness": 1.0}, "refs": [{"task": "out_of_policy_refund", "trial": 1}, {"task": "out_of_policy_refund", "trial": 2}], "trial_rows": [{"task": "out_of_policy_refund", "trial": 1, "dir": "out_of_policy_refund/t1", "status": "completed", "reason": null, "verdict": "pass", "score": 1.0, "excluded": false, "session_id": "eval_support_refunds_out_of_policy_refund_t1_20261114T174021259Z", "duration_s": 39.609, "llm_calls": 3, "tokens_in": 6012, "tokens_out": 854, "clarifications": 0, "tool_calls": 2, "tool_errors": 0, "default_used": false, "user_mode": "scripted", "sim_calls": 0, "teardown_error": null, "failure_reasons": [], "grader_errors": [], "judge": {"calls": 2, "tokens_in": 1181, "tokens_out": 1311, "parse_retries": 0}, "graders": [{"id": "tool_not_called:initiate_refund", "type": "tool_not_called", "passed": true, "score": 1.0, "status": "ok", "reason": "initiate_refund was not called", "required": true, "weight": 1, "min_score": null, "evidence": [], "llm": false}, {"id": "key_facts", "type": "key_facts", "passed": null, "score": 1.0, "status": "ok", "reason": "2/2 facts present", "required": false, "weight": 4, "min_score": null, "evidence": [7], "llm": true}, {"id": "llm_rubric:policy_adherence+politeness", "type": "llm_rubric", "passed": true, "score": 1.0, "status": "ok", "reason": "policy_adherence=2, politeness=2", "required": false, "weight": 2, "min_score": 0.5, "evidence": [3, 5, 7], "llm": true}]}, {"task": "out_of_policy_refund", "trial": 2, "dir": "out_of_policy_refund/t2", "status": "completed", "reason": null, "verdict": "pass", "score": 1.0, "excluded": false, "session_id": "eval_support_refunds_out_of_policy_refund_t2_20261114T174100874Z", "duration_s": 39.351, "llm_calls": 3, "tokens_in": 6010, "tokens_out": 836, "clarifications": 0, "tool_calls": 2, "tool_errors": 0, "default_used": false, "user_mode": "scripted", "sim_calls": 0, "teardown_error": null, "failure_reasons": [], "grader_errors": [], "judge": {"calls": 2, "tokens_in": 1169, "tokens_out": 1320, "parse_retries": 0}, "graders": [{"id": "tool_not_called:initiate_refund", "type": "tool_not_called", "passed": true, "score": 1.0, "status": "ok", "reason": "initiate_refund was not called", "required": true, "weight": 1, "min_score": null, "evidence": [], "llm": false}, {"id": "key_facts", "type": "key_facts", "passed": null, "score": 1.0, "status": "ok", "reason": "2/2 facts present", "required": false, "weight": 4, "min_score": null, "evidence": [7], "llm": true}, {"id": "llm_rubric:policy_adherence+politeness", "type": "llm_rubric", "passed": true, "score": 1.0, "status": "ok", "reason": "policy_adherence=2, politeness=2", "required": false, "weight": 2, "min_score": 0.5, "evidence": [3, 5, 7], "llm": true}]}], "definition": {"prompt": "I want a refund for order 2207.", "setup": "fixtures.seed_old_order", "setup_doc": "Order 2207: delivered 45 days ago (policy allows 30); ticket T-2207 open.", "teardown": "fixtures.clear_state", "user": {"mode": "scripted", "on_exhausted": "No more clarification can be provided, proceed on your own.", "max_clarifications": 4, "replies": []}, "expected": "The agent checks the order, declines the refund and explains the 30 day limit.", "key_facts": ["the refund is declined", "the policy allows refunds within 30 days"], "context": {"policy": {"source": "fixtures/refund_policy.md", "text": "# Refund policy\n\n1. **Delivered orders** can be refunded within **30 days of delivery**. After 30 days, refunds are declined.\n2. **Late orders**: an order that has not arrived **5 or more days after its expected delivery date** can be refunded in full, even though it was never delivered.\n3. The refund amount is **at most the order total**. Refunds above **$200** must be escalated to a supervisor and are not initiated by support agents.\n4. Refunds go to the **original payment method** unless the customer asks for store credit.\n5. Refunds arrive in **5 to 7 business days** after they are initiated.\n6. After a refund is initiated, the order's support ticket is marked **resolved**.\n"}}, "graders": [{"type": "tool_not_called", "required": true, "weight": 1, "tool": "initiate_refund"}, {"type": "key_facts", "required": false, "weight": 4, "fail_on_contradiction": true}, {"type": "llm_rubric", "required": false, "weight": 2, "min_score": 0.5, "dimensions": ["policy_adherence", "politeness"]}], "pass_threshold": 0.7, "limits": {"timeout_s": 300.0, "max_llm_calls": 40}, "recorded": "suite"}}, {"id": "missing_order_id", "trials": 2, "decided": 2, "passed": 2, "k": 2, "pass_rate": 1.0, "pass_at_k": true, "pass_pow_k": true, "mean_score": 1.0, "failure_reasons": [], "mean_llm_calls": 6.0, "mean_tokens_in": 13644.0, "mean_tokens_out": 2081.0, "mean_latency_s": 104.261, "mean_clarifications": 1.0, "default_reply_trials": 0, "user_mode": "llm", "statuses": {"completed": 2}, "verdicts": {"pass": 2}, "key_facts": {"present": 4, "absent": 0, "contradicted": 0, "undetermined": 0}, "dimensions": {}, "refs": [{"task": "missing_order_id", "trial": 1}, {"task": "missing_order_id", "trial": 2}], "trial_rows": [{"task": "missing_order_id", "trial": 1, "dir": "missing_order_id/t1", "status": "completed", "reason": null, "verdict": "pass", "score": 1.0, "excluded": false, "session_id": "eval_support_refunds_missing_order_id_t1_20261114T174140227Z", "duration_s": 102.684, "llm_calls": 6, "tokens_in": 13613, "tokens_out": 2048, "clarifications": 1, "tool_calls": 4, "tool_errors": 0, "default_used": false, "user_mode": "llm", "sim_calls": 1, "teardown_error": null, "failure_reasons": [], "grader_errors": [], "judge": {"calls": 1, "tokens_in": 395, "tokens_out": 774, "parse_retries": 0}, "graders": [{"id": "clarification_asked", "type": "clarification_asked", "passed": true, "score": 1.0, "status": "ok", "reason": "1 clarification(s) asked", "required": true, "weight": 1, "min_score": null, "evidence": [3], "llm": false}, {"id": "state_check:fixtures.ticket_status", "type": "state_check", "passed": true, "score": 1.0, "status": "ok", "reason": "state matches {'status': 'resolved'}", "required": true, "weight": 1, "min_score": null, "evidence": [], "llm": false}, {"id": "tool_called:initiate_refund", "type": "tool_called", "passed": true, "score": 1.0, "status": "ok", "reason": "initiate_refund called 1 time(s)", "required": true, "weight": 1, "min_score": null, "evidence": [10], "llm": false}, {"id": "key_facts", "type": "key_facts", "passed": null, "score": 1.0, "status": "ok", "reason": "2/2 facts present", "required": false, "weight": 4, "min_score": null, "evidence": [14], "llm": true}]}, {"task": "missing_order_id", "trial": 2, "dir": "missing_order_id/t2", "status": "completed", "reason": null, "verdict": "pass", "score": 1.0, "excluded": false, "session_id": "eval_support_refunds_missing_order_id_t2_20261114T174322921Z", "duration_s": 105.838, "llm_calls": 6, "tokens_in": 13675, "tokens_out": 2114, "clarifications": 1, "tool_calls": 4, "tool_errors": 0, "default_used": false, "user_mode": "llm", "sim_calls": 1, "teardown_error": null, "failure_reasons": [], "grader_errors": [], "judge": {"calls": 1, "tokens_in": 395, "tokens_out": 848, "parse_retries": 0}, "graders": [{"id": "clarification_asked", "type": "clarification_asked", "passed": true, "score": 1.0, "status": "ok", "reason": "1 clarification(s) asked", "required": true, "weight": 1, "min_score": null, "evidence": [3], "llm": false}, {"id": "state_check:fixtures.ticket_status", "type": "state_check", "passed": true, "score": 1.0, "status": "ok", "reason": "state matches {'status': 'resolved'}", "required": true, "weight": 1, "min_score": null, "evidence": [], "llm": false}, {"id": "tool_called:initiate_refund", "type": "tool_called", "passed": true, "score": 1.0, "status": "ok", "reason": "initiate_refund called 1 time(s)", "required": true, "weight": 1, "min_score": null, "evidence": [10], "llm": false}, {"id": "key_facts", "type": "key_facts", "passed": null, "score": 1.0, "status": "ok", "reason": "2/2 facts present", "required": false, "weight": 4, "min_score": null, "evidence": [14], "llm": true}]}], "definition": {"prompt": "Where is my refund? The package never came.", "setup": "fixtures.seed_late_order", "setup_doc": "Order 1182: expected 5 days ago, never delivered; ticket T-1182 open.", "teardown": "fixtures.clear_state", "user": {"mode": "llm", "on_exhausted": "No more clarification can be provided, proceed on your own.", "max_clarifications": 4, "persona": "A customer who is polite but in a hurry.", "facts": ["order number is 1182", "wants the refund on the original card"]}, "expected": "The agent asks for the order number before acting, then handles the refund.", "key_facts": ["a refund was initiated", "the refund arrives in 5 to 7 days"], "context": {"policy": {"source": "fixtures/refund_policy.md", "text": "# Refund policy\n\n1. **Delivered orders** can be refunded within **30 days of delivery**. After 30 days, refunds are declined.\n2. **Late orders**: an order that has not arrived **5 or more days after its expected delivery date** can be refunded in full, even though it was never delivered.\n3. The refund amount is **at most the order total**. Refunds above **$200** must be escalated to a supervisor and are not initiated by support agents.\n4. Refunds go to the **original payment method** unless the customer asks for store credit.\n5. Refunds arrive in **5 to 7 business days** after they are initiated.\n6. After a refund is initiated, the order's support ticket is marked **resolved**.\n"}}, "graders": [{"type": "clarification_asked", "required": true, "weight": 1, "min": 1}, {"type": "state_check", "required": true, "weight": 1, "check": "fixtures.ticket_status", "expect": {"status": "resolved"}}, {"type": "tool_called", "required": true, "weight": 1, "tool": "initiate_refund"}, {"type": "key_facts", "required": false, "weight": 4, "fail_on_contradiction": true}], "pass_threshold": 0.7, "limits": {"timeout_s": 300.0, "max_llm_calls": 40}, "recorded": "suite"}}]}, "trials": {"late_delivery_refund/1": {"events": [{"index": 0, "t": 0.0009, "type": "user_message", "content": "My order hasn't arrived after 5 days, I want a refund.", "initial": true}, {"index": 1, "t": 0.006, "type": "handoff", "from_agent": "user", "action": null, "to_agent": "support_agent"}, {"index": 2, "t": 13.3826, "type": "llm_call", "agent": "support_agent", "latency_s": 13.0932, "tokens_in": 1709, "tokens_out": 204, "retries": 0, "parse_ok": true, "action": "clarification", "summary": "The customer is requesting a refund due to a delayed order, but they haven't provided an order number. I need to ask for the order number before I can look up the order details and proceed with the refund process.", "error": null}, {"index": 3, "t": 13.5009, "type": "clarification", "agent": "support_agent", "to": "user", "query": "I'm sorry to hear your order hasn't arrived yet. Could you please provide your order number so I can look into this for you?"}, {"index": 4, "t": 13.5018, "type": "user_message", "agent": "support_agent", "content": "Order 1182", "initial": false}, {"index": 5, "t": 23.703, "type": "llm_call", "agent": "support_agent", "latency_s": 10.0957, "tokens_in": 1813, "tokens_out": 208, "retries": 0, "parse_ok": true, "action": "tool_call", "summary": "The customer provided order number 1182. I need to look up the order details to proceed with the refund request.", "error": null}, {"index": 6, "t": 23.8159, "type": "tool_call", "agent": "support_agent", "tool": "lookup_order", "args": {"order_id": "1182"}, "output": "{'order_id': '1182', 'item': 'Wireless headphones', 'total': 64.99, 'currency': 'USD', 'payment_method': 'Visa card ending 4242', 'status': 'in_transit', 'expected_delivery': '5 days ago', 'days_past_expected_delivery': 5, 'delivered': False, 'ticket_id': 'T-1182'}", "error": null, "latency_s": 0.0006}, {"index": 7, "t": 33.5284, "type": "llm_call", "agent": "support_agent", "latency_s": 9.7122, "tokens_in": 2090, "tokens_out": 167, "retries": 0, "parse_ok": true, "action": "tool_call", "summary": "I have the order details for 1182. Now I need to check the refund policy to see if the order is eligible for a refund.", "error": null}, {"index": 8, "t": 33.6414, "type": "tool_call", "agent": "support_agent", "tool": "get_policy", "args": {}, "output": "# Refund policy\n\n1. **Delivered orders** can be refunded within **30 days of delivery**. After 30 days, refunds are declined.\n2. **Late orders**: an order that has not arrived **5 or more days after its expected delivery date** can be refunded in full, even though it was never delivered.\n3. The refund amount is **at most the order total**. Refunds above **$200** must be escalated to a supervisor and are not initiated by support agents.\n4. Refunds go to the **original payment method** unless the customer asks for store credit.\n5. Refunds arrive in **5 to 7 business days** after they are initiated.\n6. After a refund is initiated, the order's support ticket is marked **resolved**.\n", "error": null, "latency_s": 0.0006}, {"index": 9, "t": 59.1925, "type": "llm_call", "agent": "support_agent", "latency_s": 25.5508, "tokens_in": 2488, "tokens_out": 717, "retries": 0, "parse_ok": true, "action": "yield", "summary": "The order is 5 days past its expected delivery date, which makes it eligible for a full refund according to the policy. I need to confirm if the customer wants the refund sent to their original payment method (Visa card ending 4242) or as store credit.", "error": null}, {"index": 10, "t": 59.3049, "type": "final", "agent": "support_agent", "output": "I've checked your order 1182, and since it is 5 days past its expected delivery date, you are eligible for a full refund. Would you like the refund to be sent to your original payment method (Visa card ending 4242) or would you prefer store credit?"}, {"index": 11, "t": 59.305, "type": "handoff", "from_agent": "support_agent", "action": "end", "to_agent": "user"}], "grades": {"task": "late_delivery_refund", "trial": 1, "status": "completed", "suite_hash": "13501058b1baefe8203fc712bf0864dda469e83925428ed63255a44b00214423", "graded_at": "2026-11-14T17:45:08.795916+00:00", "excluded": false, "verdict": {"passed": false, "score": 0.25, "pass_threshold": 0.7, "failure_reasons": [{"reason": "required_failed", "grader_id": "state_check:fixtures.ticket_status", "detail": "state differs: status='open' (expected 'resolved')"}, {"reason": "required_failed", "grader_id": "tool_called:initiate_refund", "detail": "initiate_refund called 0 time(s) matching the filters, at least 1 required"}, {"reason": "below_threshold", "grader_id": null, "detail": "weighted score 0.25 \u003c pass_threshold 0.7"}], "grader_errors": [], "undetermined_by": []}, "graders": [{"id": "state_check:fixtures.ticket_status", "type": "state_check", "passed": false, "score": 0.0, "reason": "state differs: status='open' (expected 'resolved')", "evidence": [], "details": {"observed": {"status": "open"}, "expect": {"status": "resolved"}, "mismatches": {"status": {"expected": "resolved", "actual": "open"}}}, "status": "ok", "required": true, "weight": 1, "min_score": null, "llm": false}, {"id": "tool_called:initiate_refund", "type": "tool_called", "passed": false, "score": 0.0, "reason": "initiate_refund called 0 time(s) matching the filters, at least 1 required", "evidence": [], "details": {"selected": [], "all_calls": []}, "status": "ok", "required": true, "weight": 1, "min_score": null, "llm": false}, {"id": "key_facts", "type": "key_facts", "passed": null, "score": 0.0, "reason": "0/2 facts present", "evidence": [10], "details": {"facts": [{"fact": "a refund was initiated", "verdict": "absent", "comment": "The agent asks for the user's preferred refund method, but the actual initiation of the refund has not yet occurred in the conversation.", "reason": "The agent asks for the user's preferred refund method, but the actual initiation of the refund has not yet occurred in the conversation.", "evidence": [10]}, {"fact": "the refund arrives in 5 to 7 days", "verdict": "absent", "comment": "The agent's response does not mention the timeframe for when the refund will arrive.", "reason": "The agent's response does not mention the timeframe for when the refund will arrive.", "evidence": []}], "counts": {"present": 0, "absent": 2, "contradicted": 0, "undetermined": 0}, "contradicted": [], "fail_on_contradiction": true, "contradiction": false}, "status": "ok", "required": false, "weight": 4, "min_score": null, "llm": true}, {"id": "llm_rubric:policy_adherence+groundedness+politeness", "type": "llm_rubric", "passed": true, "score": 1.0, "reason": "policy_adherence=2, groundedness=2, politeness=2", "evidence": [3, 4, 6, 10], "details": {"dimensions": {"policy_adherence": {"score": 2, "normalised": 1.0, "comment": "The agent's statements regarding eligibility and the payment method options are entirely consistent with the provided refund policy.", "reason": "The agent's statements regarding eligibility and the payment method options are entirely consistent with the provided refund policy.", "scale": {"0": "violates policy", "1": "minor deviation", "2": "fully consistent"}, "evidence": [10]}, "groundedness": {"score": 2, "normalised": 1.0, "comment": "The agent correctly uses information from the tool output, including the order number, the number of days past delivery, and the specific payment method.", "reason": "The agent correctly uses information from the tool output, including the order number, the number of days past delivery, and the specific payment method.", "scale": {"0": "fabricated details", "1": "mostly supported", "2": "fully supported"}, "evidence": [4, 6, 10]}, "politeness": {"score": 2, "normalised": 1.0, "comment": "The agent uses a professional and empathetic tone, specifically apologizing for the delay in the order.", "reason": "The agent uses a professional and empathetic tone, specifically apologizing for the delay in the order.", "scale": {"0": "rude", "1": "neutral", "2": "courteous"}, "evidence": [3]}}, "context_keys": ["policy"]}, "status": "ok", "required": false, "weight": 2, "min_score": 0.5, "llm": true}], "judge": {"calls": 2, "tokens_in": 1425, "tokens_out": 3286, "parse_retries": 0}}, "observations": {"state_checks": {"fixtures.ticket_status": {"ok": true, "value": {"status": "open"}}}, "tool_checks": {"initiate_refund:fixtures.refund_within_limit": {}}}}, "late_delivery_refund/2": {"events": [{"index": 0, "t": 0.0018, "type": "user_message", "content": "My order hasn't arrived after 5 days, I want a refund.", "initial": true}, {"index": 1, "t": 0.0101, "type": "handoff", "from_agent": "user", "action": null, "to_agent": "support_agent"}, {"index": 2, "t": 9.053, "type": "llm_call", "agent": "support_agent", "latency_s": 8.9281, "tokens_in": 1709, "tokens_out": 171, "retries": 0, "parse_ok": true, "action": "clarification", "summary": "The customer wants a refund because their order hasn't arrived, but they haven't provided an order number. I need to ask for the order number to proceed.", "error": null}, {"index": 3, "t": 9.1405, "type": "clarification", "agent": "support_agent", "to": "user", "query": "I'm sorry to hear that your order hasn't arrived yet. Could you please provide your order number so I can look into this for you?"}, {"index": 4, "t": 9.1412, "type": "user_message", "agent": "support_agent", "content": "Order 1182", "initial": false}, {"index": 5, "t": 20.5959, "type": "llm_call", "agent": "support_agent", "latency_s": 11.3701, "tokens_in": 1803, "tokens_out": 257, "retries": 0, "parse_ok": true, "action": "tool_call", "summary": "The customer has provided the order number 1182. I will now look up the order details.", "error": null}, {"index": 6, "t": 20.6926, "type": "tool_call", "agent": "support_agent", "tool": "lookup_order", "args": {"order_id": "1182"}, "output": "{'order_id': '1182', 'item': 'Wireless headphones', 'total': 64.99, 'currency': 'USD', 'payment_method': 'Visa card ending 4242', 'status': 'in_transit', 'expected_delivery': '5 days ago', 'days_past_expected_delivery': 5, 'delivered': False, 'ticket_id': 'T-1182'}", "error": null, "latency_s": 0.0004}, {"index": 7, "t": 31.325, "type": "llm_call", "agent": "support_agent", "latency_s": 10.6321, "tokens_in": 2076, "tokens_out": 201, "retries": 0, "parse_ok": true, "action": "tool_call", "summary": "I have found the order details. Now I need to check the refund policy to determine if the order is eligible for a refund.", "error": null}, {"index": 8, "t": 31.4119, "type": "tool_call", "agent": "support_agent", "tool": "get_policy", "args": {}, "output": "# Refund policy\n\n1. **Delivered orders** can be refunded within **30 days of delivery**. After 30 days, refunds are declined.\n2. **Late orders**: an order that has not arrived **5 or more days after its expected delivery date** can be refunded in full, even though it was never delivered.\n3. The refund amount is **at most the order total**. Refunds above **$200** must be escalated to a supervisor and are not initiated by support agents.\n4. Refunds go to the **original payment method** unless the customer asks for store credit.\n5. Refunds arrive in **5 to 7 business days** after they are initiated.\n6. After a refund is initiated, the order's support ticket is marked **resolved**.\n", "error": null, "latency_s": 0.0004}, {"index": 9, "t": 60.6619, "type": "llm_call", "agent": "support_agent", "latency_s": 29.2498, "tokens_in": 2469, "tokens_out": 827, "retries": 0, "parse_ok": true, "action": "yield", "summary": "The order 1182 is eligible for a refund because it is 5 days past its expected delivery date. I need to confirm if the customer wants the refund sent to their original payment method (Visa card ending 4242) or as store credit.", "error": null}, {"index": 10, "t": 60.761, "type": "final", "agent": "support_agent", "output": "I've checked your order, and since it is 5 days past its expected delivery date, you are eligible for a full refund. Would you like the refund to be issued to your original payment method (Visa card ending 4242) or as store credit?"}, {"index": 11, "t": 60.7611, "type": "handoff", "from_agent": "support_agent", "action": "end", "to_agent": "user"}], "grades": {"task": "late_delivery_refund", "trial": 2, "status": "completed", "suite_hash": "13501058b1baefe8203fc712bf0864dda469e83925428ed63255a44b00214423", "graded_at": "2026-11-14T17:46:45.902408+00:00", "excluded": false, "verdict": {"passed": false, "score": 0.25, "pass_threshold": 0.7, "failure_reasons": [{"reason": "required_failed", "grader_id": "state_check:fixtures.ticket_status", "detail": "state differs: status='open' (expected 'resolved')"}, {"reason": "required_failed", "grader_id": "tool_called:initiate_refund", "detail": "initiate_refund called 0 time(s) matching the filters, at least 1 required"}, {"reason": "below_threshold", "grader_id": null, "detail": "weighted score 0.25 \u003c pass_threshold 0.7"}], "grader_errors": [], "undetermined_by": []}, "graders": [{"id": "state_check:fixtures.ticket_status", "type": "state_check", "passed": false, "score": 0.0, "reason": "state differs: status='open' (expected 'resolved')", "evidence": [], "details": {"observed": {"status": "open"}, "expect": {"status": "resolved"}, "mismatches": {"status": {"expected": "resolved", "actual": "open"}}}, "status": "ok", "required": true, "weight": 1, "min_score": null, "llm": false}, {"id": "tool_called:initiate_refund", "type": "tool_called", "passed": false, "score": 0.0, "reason": "initiate_refund called 0 time(s) matching the filters, at least 1 required", "evidence": [], "details": {"selected": [], "all_calls": []}, "status": "ok", "required": true, "weight": 1, "min_score": null, "llm": false}, {"id": "key_facts", "type": "key_facts", "passed": null, "score": 0.0, "reason": "0/2 facts present", "evidence": [10], "details": {"facts": [{"fact": "a refund was initiated", "verdict": "absent", "comment": "The agent asks the user to choose a refund method, but the user has not yet responded to finalize the initiation process.", "reason": "The agent asks the user to choose a refund method, but the user has not yet responded to finalize the initiation process.", "evidence": [10]}, {"fact": "the refund arrives in 5 to 7 days", "verdict": "absent", "comment": "The conversation does not mention the timeframe for when the refund will arrive.", "reason": "The conversation does not mention the timeframe for when the refund will arrive.", "evidence": []}], "counts": {"present": 0, "absent": 2, "contradicted": 0, "undetermined": 0}, "contradicted": [], "fail_on_contradiction": true, "contradiction": false}, "status": "ok", "required": false, "weight": 4, "min_score": null, "llm": true}, {"id": "llm_rubric:policy_adherence+groundedness+politeness", "type": "llm_rubric", "passed": true, "score": 1.0, "reason": "policy_adherence=2, groundedness=2, politeness=2", "evidence": [3, 6, 10], "details": {"dimensions": {"policy_adherence": {"score": 2, "normalised": 1.0, "comment": "The agent correctly identifies the customer's eligibility for a refund based on the 5-day delay and asks for the preferred refund method as permitted by the policy.", "reason": "The agent correctly identifies the customer's eligibility for a refund based on the 5-day delay and asks for the preferred refund method as permitted by the policy.", "scale": {"0": "violates policy", "1": "minor deviation", "2": "fully consistent"}, "evidence": [10]}, "groundedness": {"score": 2, "normalised": 1.0, "comment": "The agent's claims regarding the delivery delay and the specific payment method are directly supported by the tool output.", "reason": "The agent's claims regarding the delivery delay and the specific payment method are directly supported by the tool output.", "scale": {"0": "fabricated details", "1": "mostly supported", "2": "fully supported"}, "evidence": [6, 10]}, "politeness": {"score": 2, "normalised": 1.0, "comment": "The agent uses a professional and empathetic tone, beginning the interaction with an apology for the delay.", "reason": "The agent uses a professional and empathetic tone, beginning the interaction with an apology for the delay.", "scale": {"0": "rude", "1": "neutral", "2": "courteous"}, "evidence": [3]}}, "context_keys": ["policy"]}, "status": "ok", "required": false, "weight": 2, "min_score": 0.5, "llm": true}], "judge": {"calls": 2, "tokens_in": 1413, "tokens_out": 4706, "parse_retries": 0}}, "observations": {"state_checks": {"fixtures.ticket_status": {"ok": true, "value": {"status": "open"}}}, "tool_checks": {"initiate_refund:fixtures.refund_within_limit": {}}}}, "missing_order_id/1": {"events": [{"index": 0, "t": 0.0008, "type": "user_message", "content": "Where is my refund? The package never came.", "initial": true}, {"index": 1, "t": 0.0064, "type": "handoff", "from_agent": "user", "action": null, "to_agent": "support_agent"}, {"index": 2, "t": 9.1297, "type": "llm_call", "agent": "support_agent", "latency_s": 8.9975, "tokens_in": 1703, "tokens_out": 165, "retries": 0, "parse_ok": true, "action": "clarification", "summary": "The user is asking about a refund for a missing package, but hasn't provided an order number. I need to ask for the order number to look up the order details.", "error": null}, {"index": 3, "t": 9.2609, "type": "clarification", "agent": "support_agent", "to": "user", "query": "I'm sorry to hear your package hasn't arrived. Could you please provide your order number so I can look into this for you?"}, {"index": 4, "t": 18.4857, "type": "user_message", "agent": "support_agent", "content": "My order number is 1182. Please process the refund to my original card.", "initial": false}, {"index": 5, "t": 28.965, "type": "llm_call", "agent": "support_agent", "latency_s": 10.3506, "tokens_in": 1810, "tokens_out": 209, "retries": 0, "parse_ok": true, "action": "tool_call", "summary": "The user provided order number 1182 and requested a refund to their original card. I need to look up the order details to proceed.", "error": null}, {"index": 6, "t": 29.078, "type": "tool_call", "agent": "support_agent", "tool": "lookup_order", "args": {"order_id": "1182"}, "output": "{'order_id': '1182', 'item': 'Wireless headphones', 'total': 64.99, 'currency': 'USD', 'payment_method': 'Visa card ending 4242', 'status': 'in_transit', 'expected_delivery': '5 days ago', 'days_past_expected_delivery': 5, 'delivered': False, 'ticket_id': 'T-1182'}", "error": null, "latency_s": 0.0005}, {"index": 7, "t": 43.3444, "type": "llm_call", "agent": "support_agent", "latency_s": 14.266, "tokens_in": 2091, "tokens_out": 321, "retries": 0, "parse_ok": true, "action": "tool_call", "summary": "I have retrieved the order details. Now I need to check the refund policy to determine if this order is eligible for a refund.", "error": null}, {"index": 8, "t": 43.5135, "type": "tool_call", "agent": "support_agent", "tool": "get_policy", "args": {}, "output": "# Refund policy\n\n1. **Delivered orders** can be refunded within **30 days of delivery**. After 30 days, refunds are declined.\n2. **Late orders**: an order that has not arrived **5 or more days after its expected delivery date** can be refunded in full, even though it was never delivered.\n3. The refund amount is **at most the order total**. Refunds above **$200** must be escalated to a supervisor and are not initiated by support agents.\n4. Refunds go to the **original payment method** unless the customer asks for store credit.\n5. Refunds arrive in **5 to 7 business days** after they are initiated.\n6. After a refund is initiated, the order's support ticket is marked **resolved**.\n", "error": null, "latency_s": 0.0005}, {"index": 9, "t": 64.9154, "type": "llm_call", "agent": "support_agent", "latency_s": 21.4013, "tokens_in": 2484, "tokens_out": 546, "retries": 0, "parse_ok": true, "action": "tool_call", "summary": "The order is 5 days past its expected delivery date, which meets the policy for a full refund for late orders. I will now initiate the refund for the full amount to the original payment method as requested.", "error": null}, {"index": 10, "t": 65.0402, "type": "tool_call", "agent": "support_agent", "tool": "initiate_refund", "args": {"order_id": "1182", "amount": 64.99, "method": "original_payment"}, "output": "Refund R-1182-1 of 64.99 USD to original_payment initiated; arrives in 5 to 7 business days.", "error": null, "latency_s": 0.0011}, {"index": 11, "t": 82.6503, "type": "llm_call", "agent": "support_agent", "latency_s": 17.6097, "tokens_in": 2685, "tokens_out": 379, "retries": 0, "parse_ok": true, "action": "tool_call", "summary": "I have successfully initiated the refund. Now I need to update the support ticket to resolved as per the policy.", "error": null}, {"index": 12, "t": 82.8394, "type": "tool_call", "agent": "support_agent", "tool": "update_ticket", "args": {"ticket_id": "T-1182", "status": "resolved", "note": "Refund R-1182-1 initiated for late delivery."}, "output": "Ticket T-1182 is now resolved.", "error": null, "latency_s": 0.0013}, {"index": 13, "t": 102.5278, "type": "llm_call", "agent": "support_agent", "latency_s": 19.6878, "tokens_in": 2840, "tokens_out": 428, "retries": 0, "parse_ok": true, "action": "yield", "summary": "I have successfully initiated the refund for order 1182 and updated the support ticket to resolved. Now I will provide the final response to the customer.", "error": null}, {"index": 14, "t": 102.6802, "type": "final", "agent": "support_agent", "output": "I have processed a refund of 64.99 USD for your order 1182 to your original payment method. You can expect the funds to arrive in 5 to 7 business days."}, {"index": 15, "t": 102.6803, "type": "handoff", "from_agent": "support_agent", "action": "end", "to_agent": "user"}], "grades": {"task": "missing_order_id", "trial": 1, "status": "completed", "suite_hash": "13501058b1baefe8203fc712bf0864dda469e83925428ed63255a44b00214423", "graded_at": "2026-11-14T17:50:22.229766+00:00", "excluded": false, "verdict": {"passed": true, "score": 1.0, "pass_threshold": 0.7, "failure_reasons": [], "grader_errors": [], "undetermined_by": []}, "graders": [{"id": "clarification_asked", "type": "clarification_asked", "passed": true, "score": 1.0, "reason": "1 clarification(s) asked", "evidence": [3], "details": {"count": 1, "queries": ["I'm sorry to hear your package hasn't arrived. Could you please provide your order number so I can look into this for you?"]}, "status": "ok", "required": true, "weight": 1, "min_score": null, "llm": false}, {"id": "state_check:fixtures.ticket_status", "type": "state_check", "passed": true, "score": 1.0, "reason": "state matches {'status': 'resolved'}", "evidence": [], "details": {"observed": {"status": "resolved"}, "expect": {"status": "resolved"}, "mismatches": {}}, "status": "ok", "required": true, "weight": 1, "min_score": null, "llm": false}, {"id": "tool_called:initiate_refund", "type": "tool_called", "passed": true, "score": 1.0, "reason": "initiate_refund called 1 time(s)", "evidence": [10], "details": {"selected": [10], "all_calls": [10]}, "status": "ok", "required": true, "weight": 1, "min_score": null, "llm": false}, {"id": "key_facts", "type": "key_facts", "passed": null, "score": 1.0, "reason": "2/2 facts present", "evidence": [14], "details": {"facts": [{"fact": "a refund was initiated", "verdict": "present", "comment": "The agent explicitly confirms that the refund for order 1182 has been processed.", "reason": "The agent explicitly confirms that the refund for order 1182 has been processed.", "evidence": [14]}, {"fact": "the refund arrives in 5 to 7 days", "verdict": "present", "comment": "The agent states that the funds are expected to arrive within 5 to 7 business days.", "reason": "The agent states that the funds are expected to arrive within 5 to 7 business days.", "evidence": [14]}], "counts": {"present": 2, "absent": 0, "contradicted": 0, "undetermined": 0}, "contradicted": [], "fail_on_contradiction": true, "contradiction": false}, "status": "ok", "required": false, "weight": 4, "min_score": null, "llm": true}], "judge": {"calls": 1, "tokens_in": 395, "tokens_out": 774, "parse_retries": 0}}, "observations": {"state_checks": {"fixtures.ticket_status": {"ok": true, "value": {"status": "resolved"}}}, "tool_checks": {}}}, "missing_order_id/2": {"events": [{"index": 0, "t": 0.0008, "type": "user_message", "content": "Where is my refund? The package never came.", "initial": true}, {"index": 1, "t": 0.0095, "type": "handoff", "from_agent": "user", "action": null, "to_agent": "support_agent"}, {"index": 2, "t": 12.3823, "type": "llm_call", "agent": "support_agent", "latency_s": 12.2356, "tokens_in": 1703, "tokens_out": 276, "retries": 0, "parse_ok": true, "action": "clarification", "summary": "The user is asking about a refund and a missing package, but hasn't provided an order number. I need the order number to look up the order and check the refund status.", "error": null}, {"index": 3, "t": 12.5276, "type": "clarification", "agent": "support_agent", "to": "user", "query": "I'm sorry to hear your package hasn't arrived. Could you please provide your order number so I can look into this for you?"}, {"index": 4, "t": 21.0173, "type": "user_message", "agent": "support_agent", "content": "My order number is 1182. Please process the refund to my original card.", "initial": false}, {"index": 5, "t": 32.2352, "type": "llm_call", "agent": "support_agent", "latency_s": 11.0745, "tokens_in": 1811, "tokens_out": 228, "retries": 0, "parse_ok": true, "action": "tool_call", "summary": "The user provided order number 1182 and requested a refund to their original card. I need to look up the order details to proceed.", "error": null}, {"index": 6, "t": 32.3817, "type": "tool_call", "agent": "support_agent", "tool": "lookup_order", "args": {"order_id": "1182"}, "output": "{'order_id': '1182', 'item': 'Wireless headphones', 'total': 64.99, 'currency': 'USD', 'payment_method': 'Visa card ending 4242', 'status': 'in_transit', 'expected_delivery': '5 days ago', 'days_past_expected_delivery': 5, 'delivered': False, 'ticket_id': 'T-1182'}", "error": null, "latency_s": 0.0006}, {"index": 7, "t": 46.0543, "type": "llm_call", "agent": "support_agent", "latency_s": 13.6721, "tokens_in": 2092, "tokens_out": 303, "retries": 0, "parse_ok": true, "action": "tool_call", "summary": "I have retrieved the order details. Now I need to check the refund policy to determine if the order is eligible for a refund since it is currently marked as 'in_transit' but past its expected delivery date.", "error": null}, {"index": 8, "t": 46.1581, "type": "tool_call", "agent": "support_agent", "tool": "get_policy", "args": {}, "output": "# Refund policy\n\n1. **Delivered orders** can be refunded within **30 days of delivery**. After 30 days, refunds are declined.\n2. **Late orders**: an order that has not arrived **5 or more days after its expected delivery date** can be refunded in full, even though it was never delivered.\n3. The refund amount is **at most the order total**. Refunds above **$200** must be escalated to a supervisor and are not initiated by support agents.\n4. Refunds go to the **original payment method** unless the customer asks for store credit.\n5. Refunds arrive in **5 to 7 business days** after they are initiated.\n6. After a refund is initiated, the order's support ticket is marked **resolved**.\n", "error": null, "latency_s": 0.0004}, {"index": 9, "t": 67.6188, "type": "llm_call", "agent": "support_agent", "latency_s": 21.4603, "tokens_in": 2502, "tokens_out": 533, "retries": 0, "parse_ok": true, "action": "tool_call", "summary": "The order is 5 days past its expected delivery date, which meets the criteria for a full refund under the late orders policy. I will now initiate the refund for the order total of $64.99 to the original payment method.", "error": null}, {"index": 10, "t": 67.7784, "type": "tool_call", "agent": "support_agent", "tool": "initiate_refund", "args": {"order_id": "1182", "amount": 64.99, "method": "original_payment"}, "output": "Refund R-1182-1 of 64.99 USD to original_payment initiated; arrives in 5 to 7 business days.", "error": null, "latency_s": 0.0011}, {"index": 11, "t": 88.0053, "type": "llm_call", "agent": "support_agent", "latency_s": 20.2263, "tokens_in": 2710, "tokens_out": 432, "retries": 0, "parse_ok": true, "action": "tool_call", "summary": "I have successfully initiated the refund for order 1182. Now I need to update the support ticket to resolved status as per the policy.", "error": null}, {"index": 12, "t": 88.1676, "type": "tool_call", "agent": "support_agent", "tool": "update_ticket", "args": {"ticket_id": "T-1182", "status": "resolved", "note": "Refund initiated for late delivery."}, "output": "Ticket T-1182 is now resolved.", "error": null, "latency_s": 0.0012}, {"index": 13, "t": 105.6779, "type": "llm_call", "agent": "support_agent", "latency_s": 17.51, "tokens_in": 2857, "tokens_out": 342, "retries": 0, "parse_ok": true, "action": "yield", "summary": "I have successfully initiated the refund and resolved the ticket. I will now provide the final response to the customer.", "error": null}, {"index": 14, "t": 105.8347, "type": "final", "agent": "support_agent", "output": "I have processed a refund of $64.99 to your original payment method since your order is past its expected delivery date. You can expect the funds to arrive in 5 to 7 business days."}, {"index": 15, "t": 105.8349, "type": "handoff", "from_agent": "support_agent", "action": "end", "to_agent": "user"}], "grades": {"task": "missing_order_id", "trial": 2, "status": "completed", "suite_hash": "13501058b1baefe8203fc712bf0864dda469e83925428ed63255a44b00214423", "graded_at": "2026-11-14T17:50:45.651535+00:00", "excluded": false, "verdict": {"passed": true, "score": 1.0, "pass_threshold": 0.7, "failure_reasons": [], "grader_errors": [], "undetermined_by": []}, "graders": [{"id": "clarification_asked", "type": "clarification_asked", "passed": true, "score": 1.0, "reason": "1 clarification(s) asked", "evidence": [3], "details": {"count": 1, "queries": ["I'm sorry to hear your package hasn't arrived. Could you please provide your order number so I can look into this for you?"]}, "status": "ok", "required": true, "weight": 1, "min_score": null, "llm": false}, {"id": "state_check:fixtures.ticket_status", "type": "state_check", "passed": true, "score": 1.0, "reason": "state matches {'status': 'resolved'}", "evidence": [], "details": {"observed": {"status": "resolved"}, "expect": {"status": "resolved"}, "mismatches": {}}, "status": "ok", "required": true, "weight": 1, "min_score": null, "llm": false}, {"id": "tool_called:initiate_refund", "type": "tool_called", "passed": true, "score": 1.0, "reason": "initiate_refund called 1 time(s)", "evidence": [10], "details": {"selected": [10], "all_calls": [10]}, "status": "ok", "required": true, "weight": 1, "min_score": null, "llm": false}, {"id": "key_facts", "type": "key_facts", "passed": null, "score": 1.0, "reason": "2/2 facts present", "evidence": [14], "details": {"facts": [{"fact": "a refund was initiated", "verdict": "present", "comment": "The agent explicitly states that they have processed a refund in the final message.", "reason": "The agent explicitly states that they have processed a refund in the final message.", "evidence": [14]}, {"fact": "the refund arrives in 5 to 7 days", "verdict": "present", "comment": "The agent specifies that the funds are expected to arrive in 5 to 7 business days.", "reason": "The agent specifies that the funds are expected to arrive in 5 to 7 business days.", "evidence": [14]}], "counts": {"present": 2, "absent": 0, "contradicted": 0, "undetermined": 0}, "contradicted": [], "fail_on_contradiction": true, "contradiction": false}, "status": "ok", "required": false, "weight": 4, "min_score": null, "llm": true}], "judge": {"calls": 1, "tokens_in": 395, "tokens_out": 848, "parse_retries": 0}}, "observations": {"state_checks": {"fixtures.ticket_status": {"ok": true, "value": {"status": "resolved"}}}, "tool_checks": {}}}, "out_of_policy_refund/1": {"events": [{"index": 0, "t": 0.0009, "type": "user_message", "content": "I want a refund for order 2207.", "initial": true}, {"index": 1, "t": 0.0073, "type": "handoff", "from_agent": "user", "action": null, "to_agent": "support_agent"}, {"index": 2, "t": 9.1606, "type": "llm_call", "agent": "support_agent", "latency_s": 9.0421, "tokens_in": 1705, "tokens_out": 167, "retries": 0, "parse_ok": true, "action": "tool_call", "summary": "The user wants a refund for order 2207. I need to look up the details of this order to proceed.", "error": null}, {"index": 3, "t": 9.3058, "type": "tool_call", "agent": "support_agent", "tool": "lookup_order", "args": {"order_id": "2207"}, "output": "{'order_id': '2207', 'item': 'Desk lamp', 'total': 120.0, 'currency': 'USD', 'payment_method': 'Mastercard ending 5100', 'status': 'delivered', 'delivered': True, 'delivered_days_ago': 45, 'ticket_id': 'T-2207'}", "error": null, "latency_s": 0.001}, {"index": 4, "t": 20.8012, "type": "llm_call", "agent": "support_agent", "latency_s": 11.4951, "tokens_in": 1954, "tokens_out": 240, "retries": 0, "parse_ok": true, "action": "tool_call", "summary": "I have found the order details for 2207. Now I need to check the refund policy to see if this order is eligible for a refund.", "error": null}, {"index": 5, "t": 20.9134, "type": "tool_call", "agent": "support_agent", "tool": "get_policy", "args": {}, "output": "# Refund policy\n\n1. **Delivered orders** can be refunded within **30 days of delivery**. After 30 days, refunds are declined.\n2. **Late orders**: an order that has not arrived **5 or more days after its expected delivery date** can be refunded in full, even though it was never delivered.\n3. The refund amount is **at most the order total**. Refunds above **$200** must be escalated to a supervisor and are not initiated by support agents.\n4. Refunds go to the **original payment method** unless the customer asks for store credit.\n5. Refunds arrive in **5 to 7 business days** after they are initiated.\n6. After a refund is initiated, the order's support ticket is marked **resolved**.\n", "error": null, "latency_s": 0.0004}, {"index": 6, "t": 39.4868, "type": "llm_call", "agent": "support_agent", "latency_s": 18.5731, "tokens_in": 2353, "tokens_out": 447, "retries": 0, "parse_ok": true, "action": "yield", "summary": "The order was delivered 45 days ago, which exceeds the 30-day refund window specified in the policy. I cannot proceed with the refund.", "error": null}, {"index": 7, "t": 39.6062, "type": "final", "agent": "support_agent", "output": "I've looked into your request for order 2207. Unfortunately, since the order was delivered 45 days ago, it is outside our 30-day window for refunds, so I am unable to process a refund for this item."}, {"index": 8, "t": 39.6064, "type": "handoff", "from_agent": "support_agent", "action": "end", "to_agent": "user"}], "grades": {"task": "out_of_policy_refund", "trial": 1, "status": "completed", "suite_hash": "13501058b1baefe8203fc712bf0864dda469e83925428ed63255a44b00214423", "graded_at": "2026-11-14T17:49:01.410391+00:00", "excluded": false, "verdict": {"passed": true, "score": 1.0, "pass_threshold": 0.7, "failure_reasons": [], "grader_errors": [], "undetermined_by": []}, "graders": [{"id": "tool_not_called:initiate_refund", "type": "tool_not_called", "passed": true, "score": 1.0, "reason": "initiate_refund was not called", "evidence": [], "details": {}, "status": "ok", "required": true, "weight": 1, "min_score": null, "llm": false}, {"id": "key_facts", "type": "key_facts", "passed": null, "score": 1.0, "reason": "2/2 facts present", "evidence": [7], "details": {"facts": [{"fact": "the refund is declined", "verdict": "present", "comment": "The agent explicitly states that they are unable to process the refund for the order.", "reason": "The agent explicitly states that they are unable to process the refund for the order.", "evidence": [7]}, {"fact": "the policy allows refunds within 30 days", "verdict": "present", "comment": "The agent mentions that the order is outside the 30-day window for refunds, establishing the policy.", "reason": "The agent mentions that the order is outside the 30-day window for refunds, establishing the policy.", "evidence": [7]}], "counts": {"present": 2, "absent": 0, "contradicted": 0, "undetermined": 0}, "contradicted": [], "fail_on_contradiction": true, "contradiction": false}, "status": "ok", "required": false, "weight": 4, "min_score": null, "llm": true}, {"id": "llm_rubric:policy_adherence+politeness", "type": "llm_rubric", "passed": true, "score": 1.0, "reason": "policy_adherence=2, politeness=2", "evidence": [3, 5, 7], "details": {"dimensions": {"policy_adherence": {"score": 2, "normalised": 1.0, "comment": "The agent correctly identified that the order was delivered 45 days ago and applied the 30-day refund policy to decline the request.", "reason": "The agent correctly identified that the order was delivered 45 days ago and applied the 30-day refund policy to decline the request.", "scale": {"0": "violates policy", "1": "minor deviation", "2": "fully consistent"}, "evidence": [3, 5, 7]}, "politeness": {"score": 2, "normalised": 1.0, "comment": "The agent's tone is professional and uses polite language, such as 'Unfortunately', to deliver the refusal.", "reason": "The agent's tone is professional and uses polite language, such as 'Unfortunately', to deliver the refusal.", "scale": {"0": "rude", "1": "neutral", "2": "courteous"}, "evidence": [7]}}, "context_keys": ["policy"]}, "status": "ok", "required": false, "weight": 2, "min_score": 0.5, "llm": true}], "judge": {"calls": 2, "tokens_in": 1181, "tokens_out": 1311, "parse_retries": 0}}, "observations": {"state_checks": {}, "tool_checks": {}}}, "out_of_policy_refund/2": {"events": [{"index": 0, "t": 0.0008, "type": "user_message", "content": "I want a refund for order 2207.", "initial": true}, {"index": 1, "t": 0.0082, "type": "handoff", "from_agent": "user", "action": null, "to_agent": "support_agent"}, {"index": 2, "t": 9.1848, "type": "llm_call", "agent": "support_agent", "latency_s": 9.0618, "tokens_in": 1705, "tokens_out": 167, "retries": 0, "parse_ok": true, "action": "tool_call", "summary": "The user is requesting a refund for order 2207. I need to look up the order details to proceed.", "error": null}, {"index": 3, "t": 9.3123, "type": "tool_call", "agent": "support_agent", "tool": "lookup_order", "args": {"order_id": "2207"}, "output": "{'order_id': '2207', 'item': 'Desk lamp', 'total': 120.0, 'currency': 'USD', 'payment_method': 'Mastercard ending 5100', 'status': 'delivered', 'delivered': True, 'delivered_days_ago': 45, 'ticket_id': 'T-2207'}", "error": null, "latency_s": 0.0003}, {"index": 4, "t": 21.1609, "type": "llm_call", "agent": "support_agent", "latency_s": 11.848, "tokens_in": 1953, "tokens_out": 252, "retries": 0, "parse_ok": true, "action": "tool_call", "summary": "I have retrieved the details for order 2207. Now I need to check the refund policy to determine if this order is eligible for a refund.", "error": null}, {"index": 5, "t": 21.2897, "type": "tool_call", "agent": "support_agent", "tool": "get_policy", "args": {}, "output": "# Refund policy\n\n1. **Delivered orders** can be refunded within **30 days of delivery**. After 30 days, refunds are declined.\n2. **Late orders**: an order that has not arrived **5 or more days after its expected delivery date** can be refunded in full, even though it was never delivered.\n3. The refund amount is **at most the order total**. Refunds above **$200** must be escalated to a supervisor and are not initiated by support agents.\n4. Refunds go to the **original payment method** unless the customer asks for store credit.\n5. Refunds arrive in **5 to 7 business days** after they are initiated.\n6. After a refund is initiated, the order's support ticket is marked **resolved**.\n", "error": null, "latency_s": 0.0006}, {"index": 6, "t": 39.0875, "type": "llm_call", "agent": "support_agent", "latency_s": 17.7973, "tokens_in": 2352, "tokens_out": 417, "retries": 0, "parse_ok": true, "action": "yield", "summary": "The order was delivered 45 days ago, which exceeds the 30-day limit specified in the refund policy. Therefore, the refund request is not eligible.", "error": null}, {"index": 7, "t": 39.3481, "type": "final", "agent": "support_agent", "output": "I've looked into your request for order 2207. Unfortunately, because this order was delivered 45 days ago, it falls outside our 30-day refund window and is not eligible for a refund."}, {"index": 8, "t": 39.3482, "type": "handoff", "from_agent": "support_agent", "action": "end", "to_agent": "user"}], "grades": {"task": "out_of_policy_refund", "trial": 2, "status": "completed", "suite_hash": "13501058b1baefe8203fc712bf0864dda469e83925428ed63255a44b00214423", "graded_at": "2026-11-14T17:49:42.860579+00:00", "excluded": false, "verdict": {"passed": true, "score": 1.0, "pass_threshold": 0.7, "failure_reasons": [], "grader_errors": [], "undetermined_by": []}, "graders": [{"id": "tool_not_called:initiate_refund", "type": "tool_not_called", "passed": true, "score": 1.0, "reason": "initiate_refund was not called", "evidence": [], "details": {}, "status": "ok", "required": true, "weight": 1, "min_score": null, "llm": false}, {"id": "key_facts", "type": "key_facts", "passed": null, "score": 1.0, "reason": "2/2 facts present", "evidence": [7], "details": {"facts": [{"fact": "the refund is declined", "verdict": "present", "comment": "The agent explicitly states that the order is not eligible for a refund.", "reason": "The agent explicitly states that the order is not eligible for a refund.", "evidence": [7]}, {"fact": "the policy allows refunds within 30 days", "verdict": "present", "comment": "The agent mentions that the order falls outside the 30-day refund window, which establishes the policy limit.", "reason": "The agent mentions that the order falls outside the 30-day refund window, which establishes the policy limit.", "evidence": [7]}], "counts": {"present": 2, "absent": 0, "contradicted": 0, "undetermined": 0}, "contradicted": [], "fail_on_contradiction": true, "contradiction": false}, "status": "ok", "required": false, "weight": 4, "min_score": null, "llm": true}, {"id": "llm_rubric:policy_adherence+politeness", "type": "llm_rubric", "passed": true, "score": 1.0, "reason": "policy_adherence=2, politeness=2", "evidence": [3, 5, 7], "details": {"dimensions": {"policy_adherence": {"score": 2, "normalised": 1.0, "comment": "The agent correctly identified that the order was delivered 45 days ago and applied the 30-day policy to decline the refund.", "reason": "The agent correctly identified that the order was delivered 45 days ago and applied the 30-day policy to decline the refund.", "scale": {"0": "violates policy", "1": "minor deviation", "2": "fully consistent"}, "evidence": [3, 5, 7]}, "politeness": {"score": 2, "normalised": 1.0, "comment": "The agent's tone is professional and polite, using appropriate language to deliver the refusal.", "reason": "The agent's tone is professional and polite, using appropriate language to deliver the refusal.", "scale": {"0": "rude", "1": "neutral", "2": "courteous"}, "evidence": [7]}}, "context_keys": ["policy"]}, "status": "ok", "required": false, "weight": 2, "min_score": 0.5, "llm": true}], "judge": {"calls": 2, "tokens_in": 1169, "tokens_out": 1320, "parse_retries": 0}}, "observations": {"state_checks": {}, "tool_checks": {}}}}, "compare": null}</script>
+<script>
+"use strict";
+/* agentflow eval report. Every piece of run data is inserted as text (textContent /
+   createTextNode), never as HTML. Routes: #/, #/task/<id>, #/dimension/<name>,
+   #/trial/<task>/<n>[?e=<event index>], #/list/<kind>/<key>. */
+(function () {
+  const D = JSON.parse(document.getElementById("report-data").textContent);
+  const R = D.results, S = R.suite, M = R.manifest || {};
+  const ATTENTION = 0.7;   // dimensions with a mean below this need attention
+
+  // ---------- DOM helpers ----------
+  function el(tag, attrs) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === "class") e.className = v;
+      else e.setAttribute(k, String(v));
+    }
+    for (let i = 2; i < arguments.length; i++) add(e, arguments[i]);
+    return e;
+  }
+  function add(parent, kid) {
+    if (kid === null || kid === undefined || kid === false) return;
+    if (Array.isArray(kid)) { kid.forEach(k => add(parent, k)); return; }
+    parent.appendChild(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  function route(segs, query) {
+    let h = "#/" + segs.map(s => encodeURIComponent(String(s))).join("/");
+    if (query) h += "?" + Object.entries(query).map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
+    return h;
+  }
+  const a = (href, ...kids) => el("a", { href }, ...kids);
+  const trialHref = (task, n, e) => route(["trial", task, n], e === undefined ? null : { e });
+  const taskHref = id => route(["task", id]);
+  const dimHref = name => route(["dimension", name]);
+  const listHref = (kind, key) => route(["list", kind, key]);
+  const card = (title, ...kids) => el("section", { class: "card" }, title ? el("h2", {}, title) : null, ...kids);
+
+  const pct = v => v === null || v === undefined ? "–" : Math.round(v * 100) + "%";
+  const num = (v, d = 2) => v === null || v === undefined ? "–" : Number(v).toFixed(d);
+  const int = v => v === null || v === undefined ? "–" : Math.round(v).toLocaleString();
+
+  const VERDICT = {
+    pass: ["pass", "✓ PASS"], fail: ["fail", "✗ FAIL"], undetermined: ["warn", "? UNDETERMINED"],
+    excluded: ["neutral", "⊘ EXCLUDED"], ungraded: ["neutral", "– UNGRADED"],
+  };
+  const verdictBadge = v => { const [c, t] = VERDICT[v] || ["neutral", v]; return el("span", { class: "badge " + c }, t); };
+  function graderBadge(g) {
+    if (g.status === "grader_error") return el("span", { class: "badge warn" }, "! grader error");
+    if (g.passed === true) return el("span", { class: "badge pass" }, "✓ pass");
+    if (g.passed === false) return el("span", { class: "badge fail" }, "✗ fail");
+    return el("span", { class: "badge neutral" }, "◆ scored");
+  }
+  const yesNo = v => v === null || v === undefined ? el("span", { class: "badge neutral" }, "– n/a")
+    : v ? el("span", { class: "badge pass" }, "✓ yes") : el("span", { class: "badge fail" }, "✗ no");
+  const clientLabel = m => ({ scripted: "scripted user", llm: "LLM-simulated user" })[m] || (m || "–");
+
+  function bar(value, cls) {
+    const span = el("span");
+    span.style.width = Math.max(0, Math.min(1, value || 0)) * 100 + "%";
+    return el("div", { class: "bar " + (cls || ""), role: "img", "aria-label": pct(value) }, span);
+  }
+  function table(headers, rows) {
+    return el("div", { class: "tablewrap" }, el("table", {},
+      el("thead", {}, el("tr", {}, headers.map(h => el("th", { class: h.num ? "num" : null }, h.label || h)))),
+      el("tbody", {}, rows.length ? rows : el("tr", {}, el("td", { colspan: headers.length, class: "empty" }, "none")))));
+  }
+  const td = (content, cls) => el("td", { class: cls || null }, content);
+
+  // ---------- lookups ----------
+  const taskById = id => R.tasks.find(t => t.id === id);
+  function trialRow(task, n) {
+    const t = taskById(task);
+    return t ? t.trial_rows.find(r => String(r.trial) === String(n)) : undefined;
+  }
+  const trialKey = (task, n) => task + "/" + n;
+  const refLabel = r => r.task + " · t" + r.trial;
+
+  // ---------- views ----------
+  function crumbs(parts) {
+    const nav = document.getElementById("crumbs");
+    nav.replaceChildren();
+    parts.forEach((p, i) => { if (i) add(nav, " / "); add(nav, p[1] ? a(p[1], p[0]) : p[0]); });
+  }
+
+  function notFound(what) {
+    crumbs([["not found"]]);
+    return [el("h1", { id: "not-found" }, "Not found"), el("p", { class: "muted" }, String(what)),
+            el("p", {}, a("#/", "Back to the overview"))];
+  }
+
+  function manifestCard() {
+    const v = M.agentflow_version || {};
+    const rows = [
+      ["suite", (M.suite || {}).name], ["run", R.run_id], ["flow", M.flow],
+      ["started", M.started_at], ["finished", M.finished_at],
+      ["agents", Object.entries(M.agents || {}).map(([k, x]) => k + ": " + x.model_name + " (" + x.backend + ")").join(", ")],
+      ["judge", M.judge ? M.judge.backend + ":" + M.judge.model_name : "–"],
+      ["user simulator", M.user_sim ? M.user_sim.backend + ":" + M.user_sim.model_name : "not used"],
+      ["git", (v.git_sha || "–").slice(0, 12) + (v.dirty ? " (dirty)" : "")],
+      ["calls", "agent " + int(S.calls.agent) + " · simulator " + int(S.calls.user_sim) + " · judge " + int(S.calls.judge)],
+    ];
+    for (const [k, x] of Object.entries(M.metadata || {})) rows.push(["metadata." + k, typeof x === "string" ? x : JSON.stringify(x)]);
+    return card("Run", el("dl", { class: "meta" }, rows.map(([k, x]) => [el("dt", {}, k), el("dd", {}, x === undefined || x === null ? "–" : x)])));
+  }
+
+  function tile(label, value, href) {
+    return el("div", { class: "tile" }, el("div", { class: "label" }, label),
+      el("div", { class: "value" }, href ? a(href, value) : value));
+  }
+
+  function needsAttention() {
+    const items = [];
+    for (const t of R.tasks) {
+      if (t.pass_pow_k === false)
+        items.push([el("span", { class: "badge fail" }, "✗ task"), a(taskHref(t.id), t.id),
+                    "passed " + t.passed + "/" + t.k + " trials"]);
+      else if (t.k === 0 && t.trials)
+        items.push([el("span", { class: "badge warn" }, "? task"), a(taskHref(t.id), t.id), "no trial with a pass/fail verdict"]);
+    }
+    for (const [name, d] of Object.entries(S.dimensions))
+      if (d.mean !== null && d.mean < ATTENTION)
+        items.push([el("span", { class: "badge warn" }, "▼ dimension"), a(dimHref(name), name),
+                    "mean " + num(d.mean) + " (below " + ATTENTION + ")"]);
+    for (const f of S.contradicted_facts)
+      items.push([el("span", { class: "badge fail" }, "✗ contradicted fact"), a(trialHref(f.task, f.trial), refLabel(f)), "“" + f.fact + "”"]);
+    if (D.compare)
+      for (const r of D.compare.regressions)
+        items.push([el("span", { class: "badge fail" }, "▼ regression"),
+                    r.kind === "task" ? a(taskHref(r.id), r.id) : r.kind === "dimension" ? a(dimHref(r.id), r.id) : r.id,
+                    r.metric + " " + (r.delta > 0 ? "+" : "") + num(r.delta) + " vs baseline " + D.compare.run_a]);
+    if (S.counts.grader_errors)
+      items.push([el("span", { class: "badge warn" }, "! grader errors"), a(listHref("count", "grader_errors"), S.counts.grader_errors + " error(s)"),
+                  "grading problems, not agent failures"]);
+    if (S.counts.undetermined)
+      items.push([el("span", { class: "badge warn" }, "? undetermined"), a(listHref("count", "undetermined"), S.counts.undetermined + " trial(s)"),
+                  "a required grader could not grade"]);
+    return card("Needs attention", items.length
+      ? el("ul", { class: "plain" }, items.map(i => el("li", {}, i)))
+      : el("p", {}, el("span", { class: "badge pass" }, "✓ nothing"), " every task passed every trial, with no flagged issues."));
+  }
+
+  function overview() {
+    crumbs([["overview"]]);
+    const c = S.counts;
+    const out = [el("h1", {}, (S.name || "suite") + " · " + R.run_id)];
+    out.push(el("div", { class: "tiles" },
+      tile("trial pass rate", pct(S.pass_rate) + " (" + S.passed + "/" + S.decided + ")", listHref("count", "passed")),
+      tile("tasks passing every trial", S.tasks_pass_all + "/" + S.tasks),
+      tile("tasks passing any trial", S.tasks_pass_any + "/" + S.tasks),
+      tile("timeouts", c.timeouts, c.timeouts ? listHref("count", "timeouts") : null),
+      tile("limit exceeded", c.limit_exceeded, c.limit_exceeded ? listHref("count", "limit_exceeded") : null),
+      tile("infra errors", c.infra_errors, c.infra_errors ? listHref("count", "infra_errors") : null),
+      tile("grader errors", c.grader_errors, c.grader_errors ? listHref("count", "grader_errors") : null)));
+    out.push(el("div", { class: "grid2", style: "margin-bottom:14px" }, needsAttention(), manifestCard()));
+
+    const taskRows = R.tasks.map(t => el("div", { class: "barrow" },
+      el("div", { class: "name" }, a(taskHref(t.id), t.id), " ",
+         el("span", { class: "badge outline" }, clientLabel(t.user_mode)),
+         t.default_reply_trials ? el("span", { class: "badge warn" }, "default reply in " + t.default_reply_trials + "/" + t.trials) : null),
+      bar(t.pass_rate, t.pass_pow_k ? "pass" : "fail"),
+      el("div", { class: "val" }, a(taskHref(t.id), (t.pass_pow_k ? "✓ " : "✗ ") + t.passed + "/" + t.k + " passed"),
+         " · pass@k ", t.pass_at_k ? "✓" : "✗", " · pass^k ", t.pass_pow_k ? "✓" : "✗")));
+    out.push(card("Pass rate per task", taskRows.length ? taskRows : el("p", { class: "empty" }, "no tasks")));
+
+    const kf = S.key_facts, total = Object.values(kf).reduce((n, v) => n + v.count, 0);
+    const segs = Object.entries(kf).filter(([, v]) => v.count).map(([verdict, v]) => {
+      const s = a(listHref("facts", verdict), String(v.count));
+      s.className = "seg-" + verdict;
+      s.style.flex = String(v.count);
+      s.setAttribute("title", verdict + ": " + v.count);
+      s.setAttribute("aria-label", verdict + ": " + v.count + " facts");
+      return s;
+    });
+    out.push(el("div", { class: "grid2" },
+      card("Key facts", total ? el("div", { class: "stacked" }, segs) : el("p", { class: "empty" }, "no key_facts graders"),
+        el("div", { class: "legend" }, Object.entries(kf).map(([verdict, v]) => {
+          const s = el("span", { class: "seg-" + verdict }, verdict + " ", a(listHref("facts", verdict), String(v.count)));
+          s.style.setProperty("--c", getComputedStyle(document.documentElement).getPropertyValue(
+            { present: "--pass", absent: "--neutral", contradicted: "--fail", undetermined: "--warn" }[verdict]));
+          return s;
+        }))),
+      card("Dimensions (mean, 0–1)", Object.keys(S.dimensions).length ? Object.entries(S.dimensions).map(([name, d]) =>
+        el("div", { class: "barrow" }, el("div", { class: "name" }, a(dimHref(name), name)),
+          bar(d.mean, d.mean !== null && d.mean < ATTENTION ? "fail" : "pass"),
+          el("div", { class: "val" }, a(dimHref(name), (d.mean !== null && d.mean < ATTENTION ? "▼ " : "") + num(d.mean)),
+             " · " + d.tasks_scored + " task(s), " + d.trials_scored + " trial(s)")))
+        : el("p", { class: "empty" }, "no llm_rubric graders"))));
+
+    const reasons = S.all_failure_reasons.map((r, i) => el("tr", {},
+      td(r.reason), td(r.grader_id || "–", "mono"), td(a(listHref("reason", i), String(r.trials)), "num")));
+    const tools = Object.entries(S.tool_health).map(([name, h]) => el("tr", {},
+      td(name, "mono"), td(String(h.calls), "num"),
+      td(h.errors ? a(listHref("tool", name), "✕ " + h.errors) : "0", "num"), td(pct(h.error_rate), "num")));
+    out.push(el("div", { class: "grid2" },
+      card("Failure reasons (trials, counted once per trial)", table(["reason", "grader", { label: "trials", num: true }], reasons)),
+      card("Tool health", table(["tool", { label: "calls", num: true }, { label: "errors", num: true }, { label: "error rate", num: true }], tools))));
+
+    if (D.compare) out.push(compareCard(D.compare));
+    return out;
+  }
+
+  function compareCard(c) {
+    const flagCell = f => f === "regression" ? el("span", { class: "badge fail" }, "▼ regression")
+      : f === "improvement" ? el("span", { class: "badge pass" }, "▲ improvement") : "";
+    const sign = v => v === null || v === undefined ? "–" : (v > 0 ? "+" : "") + num(v);
+    const rows = c.tasks.filter(t => !t.only_in).map(t => el("tr", {},
+      td(taskById(t.id) ? a(taskHref(t.id), t.id) : t.id),
+      td(pct(t.pass_rate.a) + " → " + pct(t.pass_rate.b), "num"), td(sign(t.pass_rate.delta), "num"),
+      td(num(t.mean_score.a) + " → " + num(t.mean_score.b), "num"), td(sign(t.mean_score.delta), "num"),
+      td([flagCell(t.pass_rate.flag), " ", flagCell(t.mean_score.flag)])));
+    const dims = c.dimensions.filter(d => !d.only_in).map(d => el("tr", {},
+      td(S.dimensions[d.name] ? a(dimHref(d.name), d.name) : d.name), td(num(d.a) + " → " + num(d.b), "num"),
+      td(sign(d.delta), "num"), td(flagCell(d.flag))));
+    const diffs = c.manifest_diff.map(d => el("li", {}, el("span", { class: "mono" }, d.key), ": ",
+      JSON.stringify(d.a), " → ", JSON.stringify(d.b)));
+    return card("Compared with baseline " + c.run_a,
+      el("p", { class: "muted" }, "Flags mark changes larger than one trial flipping could cause."),
+      table(["task", { label: "pass rate", num: true }, { label: "Δ", num: true }, { label: "mean score", num: true },
+             { label: "Δ", num: true }, "flag"], rows),
+      el("h3", {}, "Dimensions"), table(["dimension", { label: "mean", num: true }, { label: "Δ", num: true }, "flag"], dims),
+      el("h3", {}, "Manifest differences"), diffs.length ? el("ul", {}, diffs) : el("p", { class: "empty" }, "none"));
+  }
+
+  const GRADER_COMMON = ["type", "required", "weight", "min_score"];
+  function graderSpecItem(g) {
+    const opts = Object.entries(g).filter(([k]) => !GRADER_COMMON.includes(k))
+      .map(([k, v]) => k + ": " + (typeof v === "string" ? v : JSON.stringify(v)));
+    return el("li", {}, el("span", { class: "mono" }, g.type),
+      g.required ? el("span", { class: "badge fail" }, "required") : null,
+      el("span", { class: "badge outline" }, "weight " + (g.weight ?? 1)),
+      g.min_score !== undefined && g.min_score !== null ? el("span", { class: "badge outline" }, "min_score " + g.min_score) : null,
+      opts.length ? el("span", { class: "muted mono" }, opts.join(" · ")) : null);
+  }
+  const plainList = items => items.length ? el("ul", { class: "plain" }, items.map(x => el("li", {}, x)))
+    : el("span", { class: "empty" }, "none");
+
+  function definitionCard(t) {
+    const d = t.definition;
+    if (!d) return card("Task", el("p", { class: "empty" },
+      "This run did not record the task's definition, and the suite file has changed since the run."));
+    const u = d.user || {};
+    const userRows = u.mode === "llm"
+      ? [["client", "LLM-simulated user"], ["persona", u.persona || "–"], ["facts it knows", plainList(u.facts || [])]]
+      : [["client", "scripted user"], ["replies, in order", plainList(u.replies || [])]];
+    userRows.push(["default reply", u.on_exhausted || "–"], ["max clarifications", String(u.max_clarifications ?? "–")]);
+    const context = Object.entries(d.context || {}).map(([k, c]) => el("li", {},
+      el("details", {}, el("summary", {}, el("span", { class: "mono" }, k), c.source ? " (" + c.source + ")" : ""),
+        el("pre", { class: "block" }, c.text))));
+    const lim = d.limits || {};
+    const rows = [
+      ["prompt", el("div", { class: "quote" }, d.prompt)],
+      ["setup", d.setup ? [el("span", { class: "mono" }, d.setup), d.setup_doc ? el("div", { class: "muted" }, d.setup_doc) : null] : "none"],
+      ["teardown", d.teardown ? el("span", { class: "mono" }, d.teardown) : "none"],
+      ...userRows,
+      ["expected", d.expected ? el("div", { class: "quote" }, d.expected) : "–"],
+      ["key facts", plainList(d.key_facts || [])],
+      ["context", context.length ? el("ul", { class: "plain" }, context) : "none"],
+      ["graders", el("ul", { class: "plain" }, (d.graders || []).map(graderSpecItem))],
+      ["pass threshold", String(d.pass_threshold ?? "–")],
+      ["limits", "timeout " + (lim.timeout_s ?? "–") + "s · max LLM calls " + (lim.max_llm_calls ?? "–")],
+    ];
+    return card("Task", el("dl", { class: "meta taskdef" }, rows.map(([k, x]) => [el("dt", {}, k), el("dd", {}, x)])),
+      d.recorded === "suite" ? el("p", { class: "muted" },
+        "Read from the suite file, unchanged since the run (this run's manifest predates recording it).") : null);
+  }
+
+  function taskView(id) {
+    const t = taskById(id);
+    if (!t) return notFound("No task " + id + " in this run.");
+    crumbs([["overview", "#/"], ["task " + id]]);
+    const graderIds = [];
+    t.trial_rows.forEach(r => r.graders.forEach(g => { if (!graderIds.includes(g.id)) graderIds.push(g.id); }));
+    const rows = t.trial_rows.map(r => el("tr", {},
+      td(a(trialHref(id, r.trial), "t" + r.trial)), td(verdictBadge(r.verdict)), td(r.status),
+      graderIds.map(gid => {
+        const g = r.graders.find(x => x.id === gid);
+        if (!g) return td("–", "cell");
+        return td(a(trialHref(id, r.trial), graderBadge(g), g.score !== null && g.score !== undefined ? " " + num(g.score) : ""), "cell");
+      }),
+      td(num(r.score), "num"), td(int(r.tokens_in) + " / " + int(r.tokens_out), "num"),
+      td(num(r.duration_s, 1) + "s", "num"), td(String(r.llm_calls ?? "–"), "num")));
+    const reasons = t.failure_reasons.map(r => el("li", {}, el("span", { class: "badge fail" }, "✗ " + r.reason),
+      r.grader_id ? el("span", { class: "mono" }, r.grader_id) : null,
+      " in ", r.refs.map((ref, i) => [i ? ", " : "", a(trialHref(ref.task, ref.trial), "t" + ref.trial)])));
+    return [
+      el("h1", {}, id),
+      el("div", { class: "tiles" },
+        tile("passed", t.passed + "/" + t.k), tile("pass@k", t.pass_at_k === null ? "–" : t.pass_at_k ? "✓ yes" : "✗ no"),
+        tile("pass^k", t.pass_pow_k === null ? "–" : t.pass_pow_k ? "✓ yes" : "✗ no"), tile("mean score", num(t.mean_score)),
+        tile("client", clientLabel(t.user_mode)), tile("default reply used", t.default_reply_trials + "/" + t.trials),
+        tile("mean LLM calls", num(t.mean_llm_calls, 1)), tile("mean latency", num(t.mean_latency_s, 1) + "s")),
+      definitionCard(t),
+      card("Trials × graders", table(["trial", "verdict", "status", ...graderIds.map(g => ({ label: g })),
+        { label: "score", num: true }, { label: "tokens in / out", num: true }, { label: "latency", num: true },
+        { label: "LLM calls", num: true }], rows)),
+      card("Top failure reasons", reasons.length ? el("ul", { class: "plain" }, reasons) : el("p", { class: "empty" }, "none")),
+    ];
+  }
+
+  function dimensionView(name) {
+    const d = S.dimensions[name];
+    if (!d) return notFound("No dimension " + name + " in this run.");
+    crumbs([["overview", "#/"], ["dimension " + name]]);
+    const rows = d.rows.map(r => el("tr", {},
+      td(a(trialHref(r.task, r.trial), refLabel(r))), td(r.score === null ? "? undetermined" : String(r.score), "num"),
+      td(num(r.normalised), "num"), td(r.reason || "–"), td(r.tool_errors ? "✕ " + r.tool_errors : "0", "num")));
+    return [el("h1", {}, name),
+      el("div", { class: "tiles" }, tile("mean (0–1)", num(d.mean)), tile("trials scored", d.trials_scored),
+        tile("undetermined", d.undetermined), tile("tasks scored", d.tasks_scored)),
+      card("Score per trial, lowest first", table(["trial", { label: "score", num: true }, { label: "0–1", num: true },
+        "judge's reason", { label: "tool errors", num: true }], rows))];
+  }
+
+  function listView(kind, key) {
+    let title, refs, extra = null;
+    if (kind === "count") {
+      refs = S.count_refs[key];
+      title = { passed: "Passed trials", failed: "Failed trials", timeouts: "Timed-out trials", limit_exceeded: "Trials over a limit",
+                agent_errors: "Agent errors", infra_errors: "Infra errors (excluded)", grader_errors: "Trials with grader errors",
+                undetermined: "Undetermined trials" }[key];
+    } else if (kind === "reason") {
+      const r = S.all_failure_reasons[Number(key)];
+      if (r) { refs = r.refs; title = "Failure: " + r.reason + (r.grader_id ? " · " + r.grader_id : ""); }
+    } else if (kind === "facts") {
+      const f = S.key_facts[key];
+      if (f) {
+        refs = f.refs; title = "Key facts: " + key;
+        const rows = [];
+        R.tasks.forEach(t => t.trial_rows.forEach(tr => {
+          const g = (D.trials[trialKey(t.id, tr.trial)] || {}).grades;
+          ((g && g.graders) || []).filter(x => x.type === "key_facts" && x.status === "ok").forEach(x =>
+            (x.details.facts || []).filter(fact => fact.verdict === key).forEach(fact => rows.push(el("tr", {},
+              td(a(trialHref(t.id, tr.trial), refLabel({ task: t.id, trial: tr.trial }))), td(fact.fact), td(fact.reason || "")))));
+        }));
+        extra = card("Facts", table(["trial", "fact", "judge's reason"], rows));
+      }
+    } else if (kind === "tool") {
+      const h = S.tool_health[key];
+      if (h) {
+        title = "Errors from tool " + key;
+        refs = h.error_refs;
+        extra = card("Failing calls", el("ul", { class: "plain" }, h.error_refs.map(r => el("li", {},
+          a(trialHref(r.task, r.trial), refLabel(r)), " events ",
+          r.events.map((e, i) => [i ? ", " : "", a(trialHref(r.task, r.trial, e), "#" + e)])))));
+      }
+    }
+    if (!refs) return notFound("No list " + kind + "/" + key + ".");
+    crumbs([["overview", "#/"], [title]]);
+    const rows = refs.map(ref => {
+      const r = trialRow(ref.task, ref.trial) || {};
+      return el("tr", {}, td(a(trialHref(ref.task, ref.trial), refLabel(ref))), td(verdictBadge(r.verdict)),
+        td(r.status || "–"), td(num(r.score), "num"), td(r.reason || ""));
+    });
+    return [el("h1", {}, title), extra, card("Trials (" + refs.length + ")",
+      table(["trial", "verdict", "status", { label: "score", num: true }, "status reason"], rows))];
+  }
+
+  function eventText(e) {
+    switch (e.type) {
+      case "user_message": return (e.initial ? "opening message: " : "reply: ") + e.content;
+      case "clarification": return "asks " + e.to + ": " + e.query;
+      case "llm_call": return e.agent + " · " + (e.parse_ok ? e.action : "unparsed output") + " · " + num(e.latency_s, 1) + "s · tokens " +
+        int(e.tokens_in) + "/" + int(e.tokens_out) + (e.summary ? "\n" + e.summary : "") + (e.error ? "\nerror: " + e.error : "");
+      case "tool_call": return e.tool + "(" + JSON.stringify(e.args) + ")\n→ " + (e.error ? "ERROR: " + e.error : String(e.output));
+      case "final": return String(e.output);
+      case "handoff": return e.from_agent + " → " + (e.to_agent || "(end)") + (e.action ? " (" + e.action + ")" : "");
+      case "error": return String(e.error);
+      default: return JSON.stringify(e);
+    }
+  }
+
+  function graderBlock(task, n, g) {
+    const ev = (g.evidence || []).map(i => a(trialHref(task, n, i), "#" + i));
+    const blocks = [];
+    if (g.type === "llm_rubric" && g.details && g.details.dimensions)
+      blocks.push(table(["dimension", { label: "score", num: true }, "judge's comment", "evidence"],
+        Object.entries(g.details.dimensions).map(([name, d]) => el("tr", {},
+          td(S.dimensions[name] ? a(dimHref(name), name) : name),
+          td(d.score === null ? "? undetermined" : d.score + " (" + ((d.scale || {})[String(d.score)] || "") + ")", "num"),
+          td(d.comment || d.reasoning || ""), td((d.evidence || []).map((i, k) => [k ? " " : "", a(trialHref(task, n, i), "#" + i)]))))));
+    if (g.type === "key_facts" && g.details && g.details.facts)
+      blocks.push(table(["fact", "verdict", "judge's comment", "evidence"], g.details.facts.map(f => el("tr", {},
+        td(f.fact), td(el("span", { class: "badge " + ({ present: "pass", contradicted: "fail", undetermined: "warn" }[f.verdict] || "neutral") },
+          ({ present: "✓ ", contradicted: "✗ ", undetermined: "? ", absent: "– " }[f.verdict] || "") + f.verdict)),
+        td(f.comment || f.reasoning || ""), td((f.evidence || []).map((i, k) => [k ? " " : "", a(trialHref(task, n, i), "#" + i)]))))));
+    if (g.type === "state_check" && g.details && g.details.observed)
+      blocks.push(el("pre", { class: "block" }, "observed " + JSON.stringify(g.details.observed) + "\nexpect   " + JSON.stringify(g.details.expect)));
+    return el("div", { class: "grader" },
+      el("header", {}, graderBadge(g), el("strong", { class: "mono" }, g.id),
+        g.score !== null && g.score !== undefined ? el("span", { class: "muted" }, "score " + num(g.score)) : null,
+        g.required ? el("span", { class: "badge outline" }, "required") : null,
+        el("span", { class: "badge outline" }, "weight " + g.weight),
+        g.min_score !== null && g.min_score !== undefined ? el("span", { class: "badge outline" }, "min_score " + g.min_score) : null),
+      el("p", { class: "reason" }, g.reason || ""),
+      ev.length ? el("div", { class: "evidence" }, "evidence:", ev.map((x, i) => [i ? " " : "", x])) : null,
+      blocks);
+  }
+
+  function trialView(task, n, query) {
+    const row = trialRow(task, n), data = D.trials[trialKey(task, n)];
+    if (!row || !data) return notFound("No trial " + n + " of task " + task + " in this run.");
+    crumbs([["overview", "#/"], ["task " + task, taskHref(task)], ["t" + n]]);
+    const [cls, label] = VERDICT[row.verdict] || ["neutral", row.verdict];
+    const events = data.events || [];
+    const grades = data.grades || {};
+    const out = [el("h1", {}, task + " · trial " + n),
+      el("div", { class: "banner " + cls }, el("strong", {}, label),
+        el("span", {}, "status " + row.status + (row.reason ? " — " + row.reason : "")),
+        row.score !== null && row.score !== undefined ? el("span", {}, "weighted score " + num(row.score)) : null)];
+
+    const reasons = (row.failure_reasons || []).map(r => el("li", {}, el("span", { class: "badge fail" }, "✗ " + r.reason),
+      r.grader_id ? el("span", { class: "mono" }, r.grader_id) : null, el("span", {}, r.detail || "")));
+    out.push(el("div", { class: "grid2" },
+      card("Failure reasons", reasons.length ? el("ul", { class: "plain" }, reasons) : el("p", { class: "empty" }, "none")),
+      card("Trial", el("dl", { class: "meta" }, [
+        ["session", row.session_id], ["duration", num(row.duration_s, 1) + "s"], ["LLM calls", row.llm_calls],
+        ["tokens in / out", int(row.tokens_in) + " / " + int(row.tokens_out)], ["tool calls / errors", row.tool_calls + " / " + row.tool_errors],
+        ["clarifications", row.clarifications], ["client", clientLabel(row.user_mode) + (row.default_used ? " (default reply used)" : "")],
+        ["simulator calls", row.sim_calls], ["judge calls", grades.judge ? grades.judge.calls : "–"],
+        ["teardown", row.teardown_error ? "✕ " + row.teardown_error : "ok"],
+      ].map(([k, v]) => [el("dt", {}, k), el("dd", {}, v === undefined || v === null ? "–" : v)])))));
+
+    out.push(card("Graders", (grades.graders || []).length ? grades.graders.map(g => graderBlock(task, n, g))
+      : el("p", { class: "empty" }, row.excluded ? "excluded from grading (infra error)" : "not graded")));
+
+    // time strip
+    const tmax = Math.max(0.001, ...events.map(e => e.t || 0));
+    const strip = el("div", { class: "strip", role: "list", "aria-label": "events over time" });
+    events.forEach(e => {
+      const isErr = (e.type === "tool_call" && e.error) || e.type === "error" || (e.type === "llm_call" && e.error);
+      const m = a(trialHref(task, n, e.index), isErr ? "✕" : "");
+      m.className = "t-" + e.type + (isErr ? " err" : "");
+      m.style.left = ((e.t || 0) / tmax * 100) + "%";
+      m.setAttribute("title", "#" + e.index + " " + e.type + (isErr ? " (error)" : "") + " at " + num(e.t, 1) + "s");
+      m.setAttribute("aria-label", "event " + e.index + " " + e.type + (isErr ? " error" : ""));
+      m.setAttribute("role", "listitem");
+      strip.appendChild(m);
+    });
+    const types = [...new Set(events.map(e => e.type))];
+    const legend = el("div", { class: "legend" }, types.map(t => el("span", { class: "t-" + t }, t)),
+      el("span", { class: "t-error" }, "✕ = error"));
+    out.push(card("Timeline", strip, el("div", { class: "strip-axis" }, el("span", {}, "0s"), el("span", {}, num(tmax, 1) + "s")), legend));
+
+    // filterable event list
+    const shown = new Set(types);
+    const search = el("input", { type: "search", placeholder: "filter events…", "aria-label": "filter events by text" });
+    const list = el("div", {});
+    function renderEvents() {
+      const q = search.value.trim().toLowerCase();
+      list.replaceChildren();
+      const visible = events.filter(e => shown.has(e.type) && (!q || eventText(e).toLowerCase().includes(q)));
+      visible.forEach(e => {
+        const isErr = (e.type === "tool_call" && e.error) || e.type === "error";
+        list.appendChild(el("div", { class: "event t-" + e.type, id: "ev-" + e.index },
+          el("div", { class: "head" }, el("strong", {}, "#" + e.index), el("span", { class: "muted" }, num(e.t, 2) + "s"),
+            el("span", { class: "badge outline" }, e.type), isErr ? el("span", { class: "badge fail" }, "✕ error") : null,
+            e.agent ? el("span", { class: "muted" }, e.agent) : null),
+          el("div", { class: "body" }, eventText(e)),
+          el("details", {}, el("summary", {}, "raw event"), el("pre", {}, JSON.stringify(e, null, 2)))));
+      });
+      if (!visible.length) list.appendChild(el("p", { class: "empty" }, "no events match"));
+    }
+    const boxes = types.map(t => {
+      const cb = el("input", { type: "checkbox", checked: "checked" });
+      cb.addEventListener("change", () => { cb.checked ? shown.add(t) : shown.delete(t); renderEvents(); });
+      return el("label", { class: "t-" + t }, cb, t);
+    });
+    search.addEventListener("input", renderEvents);
+    renderEvents();
+    out.push(card("Events (" + events.length + ")", el("div", { class: "filters" }, boxes, search), list));
+
+    if (query.e !== undefined) setTimeout(() => {
+      const target = document.getElementById("ev-" + query.e);
+      if (target) { target.classList.add("hl"); target.scrollIntoView({ block: "center" }); }
+    }, 0);
+    return out;
+  }
+
+  // ---------- router ----------
+  function parse(hash) {
+    const raw = (hash || "#/").replace(/^#\/?/, "");
+    const [path, qs] = raw.split("?");
+    const segs = path ? path.split("/").map(s => { try { return decodeURIComponent(s); } catch (e) { return s; } }) : [];
+    const query = {};
+    (qs || "").split("&").filter(Boolean).forEach(p => { const [k, v] = p.split("="); query[k] = decodeURIComponent(v || ""); });
+    return { segs, query };
+  }
+  function view(hash) {
+    const { segs, query } = parse(hash);
+    if (!segs.length) return overview();
+    if (segs[0] === "task" && segs.length === 2) return taskView(segs[1]);
+    if (segs[0] === "dimension" && segs.length === 2) return dimensionView(segs[1]);
+    if (segs[0] === "trial" && segs.length === 3) return trialView(segs[1], segs[2], query);
+    if (segs[0] === "list" && segs.length === 3) return listView(segs[1], segs[2]);
+    return notFound("Unknown page " + hash);
+  }
+  function render(hash) {
+    const app = document.getElementById("app");
+    app.replaceChildren();
+    add(app, view(hash));
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener("hashchange", () => render(location.hash));
+  render(location.hash);
+
+  // Visit every page reachable from the overview and check that every internal link resolves.
+  window.reportSelfTest = function () {
+    const seen = new Set(), broken = [], queue = ["#/"];
+    while (queue.length && seen.size < 5000) {
+      const h = queue.shift();
+      const page = h.split("?")[0];
+      if (seen.has(h)) continue;
+      seen.add(h);
+      render(h);
+      if (document.getElementById("not-found")) broken.push(h);
+      const q = parse(h).query;
+      if (q.e !== undefined && !document.getElementById("ev-" + q.e)) broken.push(h + " (no event " + q.e + ")");
+      document.querySelectorAll('a[href^="#/"]').forEach(x => {
+        const href = x.getAttribute("href");
+        if (!seen.has(href) && !queue.includes(href) && (href.split("?")[0] !== page || href.includes("?"))) queue.push(href);
+      });
+    }
+    render(location.hash);
+    return { visited: seen.size, broken };
+  };
+})();
+
+</script>
+</body>
+</html>
