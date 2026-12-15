@@ -8,6 +8,8 @@ agentflow is built from scratch in Python (no LangChain, LangGraph or AutoGen). 
 
 What it deliberately skips: native function-calling APIs (every backend speaks plain text in, one JSON action out) and per-agent orchestration code (routing, memory and human-in-the-loop are the framework's job).
 
+Includes an eval harness: trajectory-level grading with code graders and LLM judges, multi-trial runs with pass@k / pass^k, and HTML reports. See [Evaluations](#evaluations).
+
 ---
 
 ## Getting started
@@ -207,6 +209,12 @@ python -m src.evals compare eval_runs/<run_a> eval_runs/<run_b>
 ```
 
 `run` runs every trial, grades it and writes `eval_runs/<run_id>/`: `manifest.json`, one directory per trial (`transcript.jsonl`, `trial.json`, `observations.json`, `grades.json`), `results.json`, `report.html` and `report.md`. It exits 1 when the run config's `ci_min_pass_rate` is set and not met.
+
+### Sample report
+
+[`docs/eval-sample/report.html`](docs/eval-sample/report.html) is the report of one `support_refunds` run (download it and open it in a browser; [`report.md`](docs/eval-sample/report.md) is the Markdown version). The run used `gemma4:26b-a4b-it-q4_K_M` on Ollama as the agent, the simulated user and the judge, with 2 trials for each of the 3 tasks.
+
+![Overview of the sample report: trial pass rate 67% (4/6), late_delivery_refund passing 0/2 trials](docs/eval-sample/overview.png)
 
 ### Writing a suite
 
