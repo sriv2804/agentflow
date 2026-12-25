@@ -410,6 +410,42 @@ LLM calls: load_tool_group("web_tools")
 
 This keeps the static prompt prefix lean and lets the LLM load only what it needs for the current task. Up to 3 groups can be loaded simultaneously (FIFO eviction when the cap is exceeded).
 
+### MCP tools
+
+Any [MCP](https://modelcontextprotocol.io) server can be used as a tool group. Declare it in `config.yaml`:
+
+```yaml
+mcp_servers:
+  osmetrics:
+    description: "CPU, memory, load and per-process metrics of one host"  # what the model sees before loading
+    transport: stdio                       # agentflow starts the server; or http
+    command: ["python", "-m", "osmetrics_mcp"]
+    cwd: "../osmetrics-mcp"                # optional, stdio only
+    # url: http://localhost:8765/mcp       # http only
+    # token_env: OSMETRICS_TOKEN           # http only: env var holding the bearer token
+    # timeout_s: 30                        # bound on connecting and on each call
+```
+
+and give it to an agent like any other group:
+
+```python
+Agent(agent_name="diagnostician", tool_grps=[mcp_tool_group("osmetrics")], always_on_tools=[load_tool_group], ...)
+```
+
+- **On demand.** Until the agent calls `load_tool_group("osmetrics")`, the prompt holds only the group's name and description, and the server isn't started or contacted. Loading connects, fetches the tool list and adds each tool as `osmetrics.<tool>` with a compact view of its arguments, plus the server's own instructions.
+- **Failures are observations.** An error result, a timeout or a server that's down reaches the agent as a failed tool call with a readable message. A lost connection is reopened on the next call.
+- **One connection per server and session,** shared by the flow's agents and closed when the session ends, is cancelled or the server shuts down.
+- **Limits.** Results are capped at 20,000 characters. Only tools are used, not MCP resources or prompts. The SDK sends a bearer token only over `https://` or to a loopback address.
+- **Trust.** A server's tool descriptions and instructions go into the prompt, so configure only servers you trust. A stdio server gets a minimal environment, without agentflow's API keys.
+
+**Demo:** `examples/host_diagnosis` is one agent whose only tools come from [osmetrics-mcp](https://github.com/sriv2804/osmetrics-mcp). Asked "Why was the host slow around 3 am?", it finds the cause with a local Ollama model: see the [recorded run](docs/host_diagnosis_transcript.md). To run it, clone osmetrics-mcp next to this repo, then:
+
+```bash
+python -m src.tui.tui --flow host_diagnosis --query "Why was the host slow around 3 am?"
+```
+
+[EXECUTION_FLOW.md](EXECUTION_FLOW.md) follows that request end to end.
+
 ---
 
 ## Supported LLM backends
@@ -468,6 +504,8 @@ storage:
   working_dir: .agentflow      # sessions are stored under <working_dir>/<session_id>/
 ```
 
+MCP servers go in an optional `mcp_servers` block, see [MCP tools](#mcp-tools).
+
 For the `openai` backend, put the API key in `.env` as `AGENTFLOW_API_KEY`:
 ```
 AGENTFLOW_API_KEY=your_key_here
@@ -511,6 +549,7 @@ Every SSE stream ends with exactly one final event: `done` (the flow finished), 
 ### Flows
 
 - `competitive_analysis` (default) — the [multi-agent demo](#multi-agent-demo-competitive-analysis). Scripted end-to-end run over HTTP/SSE: `python -m tests.scripts.competitive_analysis_e2e --query "..." --answer "..."`
+- `host_diagnosis` — a single agent using an [MCP server's tools](#mcp-tools)
 - `qa_agent` — a single agent with web search, calculator and full memory tooling: `python -m src.tui.tui --flow qa_agent`
 
 ### Tests
@@ -532,6 +571,7 @@ The framework's core is complete and working:
 - ✅ Async two-threaded runtime, decoupled from the transport (SSE server and terminal UI)
 - ✅ ReAct loop with self-correcting output parsing
 - ✅ Tool system with on-demand group loading
+- ✅ MCP servers as tool groups, over stdio or HTTP (see [MCP tools](#mcp-tools))
 - ✅ Memory scopes: conversation history, task scratchpad, long-term ChromaDB stores
 - ✅ SkillStore with LLM-driven skill creation and retrieval
 - ✅ Human-in-the-loop via the async channel design

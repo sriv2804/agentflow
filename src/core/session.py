@@ -7,6 +7,7 @@ from src.tools.common import ToolCall, ToolManager
 from src.core.flow import AgentsFlow
 from pathlib import Path
 from src.core.trace import Tracer, NOOP_TRACER
+from src.core.mcp_session import McpConnections
 
 @dataclass
 class AgentContext:
@@ -57,6 +58,8 @@ class SessionContext:
         self.user_chat = MemoryManager()
         self.data : Dict[str, Any] = {}
         self.workspace_dir = workspace_dir
+        # shared by the session's agents, opened on first use, closed by run_on_channel
+        self.mcp = McpConnections()
         # trace sink for the runtime's emit points; NoopTracer unless a client (the eval harness) sets one
         self.tracer : Tracer = tracer if tracer is not None else NOOP_TRACER
         

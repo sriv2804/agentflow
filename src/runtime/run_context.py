@@ -80,6 +80,10 @@ async def run_on_channel(run_ctx: AgentRunContext) -> None:
             )
         except Exception:
             logger.exception("session %s: saving session status failed", run_ctx.session_id)
+        try:
+            await asyncio.wait_for(session_ctx.mcp.close(), timeout=CLEANUP_TIMEOUT)
+        except Exception:
+            logger.exception("session %s: closing MCP connections failed", run_ctx.session_id)
 
 
 async def save_session_history(session_ctx: SessionContext) -> None:
