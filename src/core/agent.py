@@ -191,7 +191,8 @@ class Agent:
             memory_manager=agent_memory_manager,
             agent_name=self.agent_name,
             working_dir=self.working_dir,
-            storage_session_id=self.session_id
+            storage_session_id=self.session_id,
+            mcp=getattr(session_context, "mcp", None)
         )
         runtime_state = RuntimeState()
         channel = session_context.channel

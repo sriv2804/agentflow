@@ -19,6 +19,21 @@ llm:
   # model_name: "gemini-3.1-flash-lite"
   # base_url: "https://generativelanguage.googleapis.com/v1beta/openai/"
 
+# MCP servers: each one can be used as a tool group of the same name (see "MCP tools" in the README).
+# Nothing is started or contacted until an agent loads the group.
+mcp_servers:
+  osmetrics:
+    description: "CPU, memory, load, disk, network, latency and per-process metrics of one host"
+    transport: "stdio"                    # "stdio" (agentflow starts the server) or "http"
+    command: ["python", "-m", "osmetrics_mcp"]
+    cwd: "../osmetrics-mcp"               # a checkout of github.com/sriv2804/osmetrics-mcp
+    # timeout_s: 30                       # bound on connecting and on each call
+    #
+    # over HTTP instead:
+    # transport: "http"
+    # url: "http://localhost:8765/mcp"
+    # token_env: "OSMETRICS_TOKEN"        # env var holding the bearer token, never the token itself
+
 base_skill_path: "skills"
 
 storage:

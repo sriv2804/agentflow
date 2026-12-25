@@ -72,6 +72,7 @@ class ToolContext:
     agent_name: Optional[str] = None
     working_dir: Optional[str] = None
     storage_session_id: Optional[str] = None  # storage namespace from config
+    mcp: Optional[Any] = None                 # the session's MCP connections (McpConnections)
     
 @dataclass
 class ToolGroup:
@@ -81,6 +82,13 @@ class ToolGroup:
     instructions : str
     schema : str = None
     
+    async def load(self, _ctx: ToolContext) -> None:
+        """Called by load_tool_group before rendering; groups with remote tools fetch them here."""
+
+    def summary_tools(self) -> str:
+        """The tool list shown in the prompt before the group is loaded."""
+        return f"{[t.name for t in self.tools]}"
+
     def render_group_schema(self):
         if self.schema:
             return self.schema
@@ -139,6 +147,7 @@ class ToolManager:
         agent_name : Optional[str] = None,
         working_dir : Optional[str] = None,
         storage_session_id : Optional[str] = None,
+        mcp : Optional[Any] = None,
     ):
         if self.tool_context:
             return
@@ -153,9 +162,15 @@ class ToolManager:
         self.tool_context.agent_name = agent_name
         self.tool_context.working_dir = working_dir
         self.tool_context.storage_session_id = storage_session_id
+        self.tool_context.mcp = mcp
     
     def get_tool_group(self, tool_grp_name : str):
         return self.tool_grp_dict.get(tool_grp_name, None)
+    
+    def register_group_tools(self, tool_grp: ToolGroup) -> None:
+        """Make a loaded group's tools callable (they are unknown until then if the group is remote)."""
+        for tool in tool_grp.tools:
+            self.tool_dict[tool.name] = tool
     
     async def execute_tool(self, tool_call: ToolCall):
         #execute the tool , and add to list and str(right now we are adding to memory)
@@ -210,8 +225,7 @@ class ToolManager:
         grp_summary = ""
         for tool_grp in self.tool_grp_list:
             grp_summary += f"[{tool_grp.name}] -> {tool_grp.description}\n"
-            tool_name_list = f"{[t.name for t in tool_grp.tools]}"
-            grp_summary += f"\t{tool_name_list}\n\n"
+            grp_summary += f"\t{tool_grp.summary_tools()}\n\n"
         self.grp_summary = grp_summary
         return self.grp_summary
     
