@@ -46,7 +46,7 @@ tasks:
       - {type: llm_rubric, dimensions: [politeness], weight: 2, min_score: 0.5}
 ```
 
-- **Graders.** Code graders: `state_check`, `tool_called`, `tool_not_called`, `handoff`, `clarification_asked`, `text_match`, `max_steps`. LLM graders (judged at temperature 0): `key_facts` and `llm_rubric`. Every grader takes `required`, `weight` (1–5) and `min_score`. Register your own with `@register_grader("name")` and list its module under `grader_modules`.
+- **Graders.** Code graders: `state_check`, `tool_called`, `tool_not_called`, `handoff`, `handoff_count` (how often one agent was handed work), `no_repeated_calls` (no tool called twice with the same arguments), `clarification_asked`, `text_match`, `max_steps`. LLM graders (judged at temperature 0): `key_facts` and `llm_rubric`. Every grader takes `required`, `weight` (1–5) and `min_score`. Register your own with `@register_grader("name")` and list its module under `grader_modules`.
 - **Verdict.** A trial passes when it completed, every required grader passed, no `min_score` is breached, no contradicted fact (with `fail_on_contradiction`), and the weighted mean score reaches `pass_threshold`.
 - **Run config** (`--config run.yaml`): `judge` and `user_sim` models (`{backend, model_name, base_url, api_key_env}`; by default the agents' own `llm` settings), `concurrency`, `infra_retry`, `metadata` (copied into the manifest) and `ci_min_pass_rate`. Keys are read from the environment variable named by `api_key_env` (or `AGENTFLOW_API_KEY`), never from the file.
 - The suite is validated before any LLM call: unknown flow, undeclared dimension, a grader naming a tool the flow lacks, unimportable hooks or checks, bad grader config and so on are all reported at once.
