@@ -13,6 +13,10 @@ CATALOG = {
     "A4 paper": {"stock": 40, "weight_kg": 2.5, "price": 5.00, "substitute": None},
     "desk lamp": {"stock": 0, "weight_kg": 1.8, "price": 25.00, "substitute": "LED task light"},
     "LED task light": {"stock": 35, "weight_kg": 1.5, "price": 22.00, "substitute": None},
+    "office chair": {"stock": 0, "weight_kg": 14.0, "price": 95.00, "substitute": "mesh chair"},
+    "mesh chair": {"stock": 15, "weight_kg": 12.0, "price": 80.00, "substitute": None},
+    "whiteboard": {"stock": 6, "weight_kg": 8.0, "price": 45.00, "substitute": None},
+    "notebook": {"stock": 200, "weight_kg": 0.4, "price": 3.50, "substitute": None},
 }
 # (minimum quantity, percent off), best first
 DISCOUNTS = [(100, 15), (50, 10), (10, 5)]
