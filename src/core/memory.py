@@ -5,10 +5,13 @@ import os
 import threading
 
 
+DEFAULT_TRAIL_LEN = 20   # reasoning trail entries
+
+
 class ScratchPad:
     def __init__(
         self,
-        max_len = 20,
+        max_len = DEFAULT_TRAIL_LEN,
         max_tool_grps = 3
     ):
         self.max_len: int = max_len
@@ -99,17 +102,23 @@ class MemoryManager:
         self,
         max_short_term: int = 20,
         working_memory: str = "",
-        history_path: Optional[Path] = None
+        history_path: Optional[Path] = None,
+        trail_len: Optional[int] = None,
+        pin_user_request: bool = False
     ):
         self.summary : str = ""
         self.conversation_history : List[Dict] = []
+        #with pin_user_request, the message that started the current request: kept
+        #outside conversation_history, so eviction never drops it
+        self.pin_user_request = pin_user_request
+        self.pinned_request : Optional[str] = None
         #where conversation_history is saved when the session ends (see run_on_channel)
         self.history_path: Optional[Path] = history_path
         # saves share one .tmp file; a save cancelled mid-await keeps running in its
         # thread, so the next save of the same history must wait for it
         self._save_lock = threading.Lock()
         self.max_short_term = max_short_term
-        self.scratchpad = ScratchPad(max_short_term)
+        self.scratchpad = ScratchPad(max_short_term if trail_len is None else trail_len)
         self.working_memory: str = working_memory   # persistent index of long-term stores
         self._memory_pressure_triggered: bool = False
 
@@ -143,13 +152,25 @@ class MemoryManager:
             self.conversation_history.pop(0)
             self.reset_memory_pressure()
 
+    def start_user_request(self, content: Any):
+        """Record the message that starts a user request; when pinned, it replaces the previous one."""
+        if self.pin_user_request:
+            self.pinned_request = content
+        else:
+            self.append_msg(role="user", content=content)
+
+    def _history_to_save(self) -> List[Dict]:
+        if self.pinned_request is None:
+            return self.conversation_history
+        return [{"role": "user", "content": self.pinned_request, "pinned": True}] + self.conversation_history
+
     def save_history(self, path: Path):
         #blocking file I/O — async callers should run it via asyncio.to_thread
         path = Path(path)
         tmp_path = path.with_suffix(".tmp")
         with self._save_lock:
             with open(tmp_path, "w") as f:
-                json.dump(self.conversation_history, f)
+                json.dump(self._history_to_save(), f)
             os.replace(tmp_path, path)
 
     def load_history(self, path: Path):
@@ -157,10 +178,20 @@ class MemoryManager:
         if not path.exists():
             return
         with open(path) as f:
-            self.conversation_history = json.load(f)
+            messages = json.load(f)
+        if messages and messages[0].get("pinned"):
+            first = messages.pop(0)
+            if self.pin_user_request:
+                self.pinned_request = first["content"]
+            else:
+                #saved by an agent that pinned; without pinning it is an ordinary message
+                messages.insert(0, {"role": first["role"], "content": first["content"]})
+        self.conversation_history = messages
             
     def get_messages(self, as_string = True):
         base = [{"role": "system", "content": self.summary}] if self.summary else []
+        if self.pinned_request is not None:
+            base.insert(0, {"role": "user (current request)", "content": self.pinned_request})
         msg_list = base + self.conversation_history
         msg_str = "CONVERSATION_HISTORY:\n"
         for msg in msg_list:
