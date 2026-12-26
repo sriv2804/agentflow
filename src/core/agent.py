@@ -9,7 +9,7 @@ import re
 import time
 import yaml
 
-from src.core.memory import MemoryManager
+from src.core.memory import MemoryManager, DEFAULT_TRAIL_LEN
 from src.tools.common import Tool, ToolCall, ToolManager, ToolContext, ToolGroup
 from src.utils.llm import LLM, llm_settings
 from src.utils.prompt import PromptReader
@@ -59,9 +59,22 @@ class Agent:
         execution_prompt_path : Path,
         resolver : str,
         model_name : Optional[str] = None,
-        model_backend : Optional[str] = None
+        model_backend : Optional[str] = None,
+        reset_trail_on_handoff : bool = True,
+        trail_keep : Optional[int] = None,
+        pin_user_request : bool = False,
+        max_history : Optional[int] = None
     ):
         self.agent_name = agent_name
+        for option, value in (("trail_keep", trail_keep), ("max_history", max_history)):
+            if value is not None and value < 1:
+                raise ValueError(f"Agent '{agent_name}': {option} must be at least 1, got {value}")
+        #context options, mainly for orchestrators: a worker starts each task afresh, but an
+        #orchestrator is called again after every handoff and needs what it did before
+        self.reset_trail_on_handoff = reset_trail_on_handoff
+        self.trail_keep = trail_keep            # reasoning trail entries kept; None -> DEFAULT_TRAIL_LEN
+        self.pin_user_request = pin_user_request  # never evict the user's current request
+        self.max_history = max_history          # history messages kept; None -> MemoryManager's default
 
         with open("config.yaml") as f:
             config = yaml.safe_load(f)
@@ -170,14 +183,21 @@ class Agent:
                 self.working_dir, self.session_id, self.agent_name
             )
             agent_memory_manager = MemoryManager(
+                **({} if self.max_history is None else {"max_short_term": self.max_history}),
                 working_memory=self._persisted_working_memory,
-                history_path=history_path
+                history_path=history_path,
+                #set apart from max_history, which would otherwise size the trail as well
+                trail_len=DEFAULT_TRAIL_LEN if self.trail_keep is None else self.trail_keep,
+                pin_user_request=self.pin_user_request
             )
             #resumed sessions pick up where they left off
             agent_memory_manager.load_history(history_path)
             agent_context.memory_manager = agent_memory_manager
         scratchpad = agent_memory_manager.scratchpad
-        agent_memory_manager.append_msg(role=callee_agent, content=input_data)
+        if callee_agent == "user":
+            agent_memory_manager.start_user_request(input_data)
+        else:
+            agent_memory_manager.append_msg(role=callee_agent, content=input_data)
         self._handle_memory_pressure(agent_memory_manager, scratchpad)
         await self._recall(session_context, agent_context, role=callee_agent, content=input_data)
         tool_manager = self.tool_manager
@@ -342,7 +362,8 @@ class Agent:
             role=self.agent_name,
             content=f"[to {yield_target}] {runtime_state.yield_output}"
         )
-        scratchpad.reset_trail()
+        if self.reset_trail_on_handoff:
+            scratchpad.reset_trail()
         agent_memory_manager.update_summary()
         await self._save_history(agent_memory_manager)
         if runtime_state.yield_action == "end":
