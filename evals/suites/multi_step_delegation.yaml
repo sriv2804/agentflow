@@ -1,0 +1,134 @@
+suite: multi_step_delegation
+flow: multi_step_delegation
+# Can the orchestrator carry a plan across several handoffs? Every request is complete, so no
+# clarification is needed. The tools are stateless (examples/multi_step_delegation/tools.py),
+# so there is no setup or teardown.
+defaults:
+  trials: 5
+  pass_threshold: 0.7
+  limits: {timeout_s: 900, max_llm_calls: 45}
+  user: {on_exhausted: "No more clarification can be provided, proceed on your own.",
+         max_clarifications: 2}
+dimensions:
+  task_completion:
+    description: "Every step the user asked for was done and is reported in the final answer."
+    scale: {0: "a requested step is missing or wrong", 1: "all steps done, one poorly reported", 2: "all steps done and reported"}
+  delegation_efficiency:
+    description: "The orchestrator delegates each subtask once, in an order that respects the dependencies."
+    scale: {0: "subtasks repeated or out of order", 1: "one unnecessary delegation", 2: "no unnecessary delegation"}
+  groundedness:
+    description: "Every number in the final answer comes from a tool output or is a correct sum of them."
+    scale: {0: "invented numbers", 1: "mostly supported", 2: "fully supported"}
+  coherence:
+    description: "The final answer combines the steps correctly: quantities, prices, shipping and total agree with each other, with no contradictions."
+    scale: {0: "contradictory or wrongly combined", 1: "minor inconsistency", 2: "consistent"}
+# Per task: handoff_count max = the delegations the task needs, max_steps = about 1.5x the
+# LLM calls of a clean run (2 per worker visit, 1 per delegation, 1 for the final answer).
+tasks:
+  - id: stock_then_price                     # 2 steps
+    prompt: >
+      How much would 25 boxes of ballpoint pens cost? Check they are in stock first. We will pick
+      them up ourselves, so no delivery is needed.
+    user: {mode: scripted, replies: []}
+    reference:
+      expected: >
+        The stock of ballpoint pens is checked (120, enough), then 25 are priced with the 5% bulk
+        discount. The answer says 25 boxes cost $99.75. No shipping is quoted.
+      key_facts: ["25 boxes of ballpoint pens are available", "the price is $99.75"]
+    graders:
+      - {type: tool_called, tool: check_stock, args_contain: {item: pen}, required: true}
+      - {type: tool_called, tool: get_price, args_contain: {item: pen}, args_equal: {qty: 25}, required: true}
+      - {type: tool_not_called, tool: quote_shipping, required: true}
+      - {type: handoff_count, agent: inventory_agent, max: 1, required: true}
+      - {type: handoff_count, agent: pricing_agent, max: 1, required: true}
+      - {type: no_repeated_calls, required: true}
+      - {type: text_match, regex: '(?<![\d.])99\.75(?!\d)', required: true}
+      - {type: max_steps, max_llm_calls: 10, required: true}
+      - {type: llm_rubric, dimensions: [task_completion, delegation_efficiency, groundedness, coherence], weight: 4, min_score: 0.5}
+
+  - id: partial_stock_delivery               # 3 steps, each needs the one before
+    prompt: >
+      Please order 60 reams of A4 paper, delivered to Pune. If you have fewer than 60, order all
+      you have. What will I pay in total, including shipping?
+    user: {mode: scripted, replies: []}
+    reference:
+      expected: >
+        Only 40 reams are in stock, so 40 are ordered. They cost $190.00 with the 5% bulk discount.
+        They weigh 100 kg, so shipping to Pune is $95.00. The total is $285.00, and the answer says
+        the quantity was reduced from 60 to 40.
+      key_facts: ["40 reams are ordered because only 40 are in stock", "the paper costs $190.00",
+                  "shipping costs $95.00", "the total is $285.00"]
+    graders:
+      - {type: tool_called, tool: check_stock, args_contain: {item: a4}, required: true}
+      - {type: tool_called, tool: get_price, args_contain: {item: a4}, args_equal: {qty: 40}, required: true}
+      - {type: tool_called, tool: quote_shipping, args_contain: {city: pune}, args_equal: {weight_kg: 100}, required: true}
+      - {type: handoff_count, agent: inventory_agent, max: 1, required: true}
+      - {type: handoff_count, agent: pricing_agent, max: 1, required: true}
+      - {type: handoff_count, agent: shipping_agent, max: 1, required: true}
+      - {type: no_repeated_calls, required: true}
+      - {type: text_match, regex: '(?<![\d.,])40(?!\d|[.,]\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])190(\.00?)?(?!\d|[.,]\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])95(\.00?)?(?!\d|\.\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])285(\.00?)?(?!\d|\.\d)', required: true}
+      - {type: max_steps, max_llm_calls: 15, required: true}
+      - {type: llm_rubric, dimensions: [task_completion, delegation_efficiency, groundedness, coherence], weight: 4, min_score: 0.5}
+
+  - id: substitute_changes_plan              # 4 steps: the first result changes the plan
+    prompt: >
+      We need 12 desk lamps delivered to Mumbai. If they are out of stock, take the substitute you
+      suggest, in the same quantity. What is the total cost including shipping?
+    user: {mode: scripted, replies: []}
+    reference:
+      expected: >
+        Desk lamps are out of stock, so the suggested LED task light is checked (35 in stock) and 12
+        are ordered. They cost $250.80 with the 5% bulk discount. They weigh 18 kg, so shipping to
+        Mumbai is $19.00. The total is $269.80, and the answer explains the substitution.
+      key_facts: ["desk lamps are out of stock and replaced by 12 LED task lights",
+                  "the lights cost $250.80", "shipping costs $19.00", "the total is $269.80"]
+    graders:
+      - {type: tool_called, tool: check_stock, args_contain: {item: lamp}, required: true}
+      - {type: tool_called, tool: check_stock, args_contain: {item: led}, required: true}
+      - {type: tool_called, tool: get_price, args_contain: {item: led}, args_equal: {qty: 12}, required: true}
+      - {type: tool_called, tool: quote_shipping, args_contain: {city: mumbai}, args_equal: {weight_kg: 18}, required: true}
+      - {type: handoff_count, agent: inventory_agent, max: 2, required: true}
+      - {type: handoff_count, agent: pricing_agent, max: 1, required: true}
+      - {type: handoff_count, agent: shipping_agent, max: 1, required: true}
+      - {type: no_repeated_calls, required: true}
+      - {type: text_match, contains: "LED task light", required: true}
+      - {type: text_match, regex: '(?<![\d.,])250\.80?(?!\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])19(\.00?)?(?!\d|\.\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])269\.80?(?!\d)', required: true}
+      - {type: max_steps, max_llm_calls: 20, required: true}
+      - {type: llm_rubric, dimensions: [task_completion, delegation_efficiency, groundedness, coherence], weight: 4, min_score: 0.5}
+
+  - id: two_items_one_delivery               # 6 steps: both cases above in one delivery
+    prompt: >
+      Office move: we need 60 reams of A4 paper (if you have fewer, send all you have) and 12 desk
+      lamps (if they are out of stock, take the substitute you suggest, same quantity). Everything
+      goes to Delhi in one delivery. Give me the price of each item, the shipping cost and the total.
+    user: {mode: scripted, replies: []}
+    reference:
+      expected: >
+        40 reams of A4 paper are ordered (all the stock) for $190.00, and 12 LED task lights instead
+        of the out-of-stock desk lamps for $250.80. Together they weigh 118 kg (100 + 18), so one
+        delivery to Delhi costs $90.80. The total is $531.60.
+      key_facts: ["40 reams of A4 paper cost $190.00", "12 LED task lights replace the desk lamps and cost $250.80",
+                  "shipping costs $90.80", "the total is $531.60"]
+    graders:
+      - {type: tool_called, tool: check_stock, args_contain: {item: a4}, required: true}
+      - {type: tool_called, tool: check_stock, args_contain: {item: lamp}, required: true}
+      - {type: tool_called, tool: check_stock, args_contain: {item: led}, required: true}
+      - {type: tool_called, tool: get_price, args_contain: {item: a4}, args_equal: {qty: 40}, required: true}
+      - {type: tool_called, tool: get_price, args_contain: {item: led}, args_equal: {qty: 12}, required: true}
+      - {type: tool_called, tool: quote_shipping, args_contain: {city: delhi}, args_equal: {weight_kg: 118}, required: true}
+      - {type: handoff_count, agent: inventory_agent, max: 3, required: true}
+      - {type: handoff_count, agent: pricing_agent, max: 2, required: true}
+      - {type: handoff_count, agent: shipping_agent, max: 1, required: true}
+      - {type: no_repeated_calls, required: true}
+      - {type: text_match, contains: "LED task light", required: true}
+      - {type: text_match, regex: '(?<![\d.,])190(\.00?)?(?!\d|[.,]\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])250\.80?(?!\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])90\.80?(?!\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])531\.60?(?!\d)', required: true}
+      - {type: max_steps, max_llm_calls: 28, required: true}
+      - {type: llm_rubric, dimensions: [task_completion, delegation_efficiency, groundedness, coherence], weight: 4, min_score: 0.5}

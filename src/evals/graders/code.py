@@ -5,6 +5,8 @@ Deterministic graders. Each scores 1.0 (passed) or 0.0 (failed).
     tool_called          {tool, args_equal, args_contain, check, min_calls, max_calls, include_failed}
     tool_not_called      {tool}
     handoff              {sequence_contains: [...], agents_invoked: [...]}
+    handoff_count        {agent, min, max}
+    no_repeated_calls    {tools: [...]}
     clarification_asked  {min, max, to}
     text_match           {target: final | transcript, regex | contains, negate, case_sensitive}
     max_steps            {max_llm_calls}
@@ -231,6 +233,77 @@ class Handoff(Grader):
         if problems:
             return _passfail(self, False, "; ".join(problems), evidence, details)
         return _passfail(self, True, f"handoffs {sequence}", evidence, details)
+
+
+@register_grader("handoff_count")
+class HandoffCount(Grader):
+    """How many times `agent` was handed work, within min (default 1) .. max. More than the
+    task needs means a subtask was delegated twice; fewer means one was skipped."""
+
+    def __init__(self, spec):
+        super().__init__(spec)
+        self.agent = self.opt("agent")
+        if not self.agent:
+            raise GraderConfigError("'agent' is required")
+        self.min = _int_opt(self, "min", 1)
+        self.max = _int_opt(self, "max")
+        if self.max is not None and self.max < self.min:
+            raise GraderConfigError("max is below min")
+
+    @property
+    def id(self):
+        return f"handoff_count:{self.agent}"
+
+    async def grade(self, transcript, task, ctx):
+        evidence = [e["index"] for e in transcript if e["type"] == "handoff" and e.get("to_agent") == self.agent]
+        n = len(evidence)
+        details = {"count": n}
+        if n < self.min:
+            return _passfail(self, False, f"{self.agent} got {n} handoff(s), at least {self.min} expected",
+                             evidence, details)
+        if self.max is not None and n > self.max:
+            return _passfail(self, False, f"{self.agent} got {n} handoffs, at most {self.max} expected",
+                             evidence, details)
+        return _passfail(self, True, f"{self.agent} got {n} handoff(s)", evidence, details)
+
+
+def _same_value(value: Any) -> Any:
+    """Args that mean the same compare equal: "40", 40 and 40.0; "A4 Paper" and "a4 paper "."""
+    if isinstance(value, dict):
+        return tuple(sorted((k, _same_value(v)) for k, v in value.items()))
+    if isinstance(value, list):
+        return tuple(_same_value(v) for v in value)
+    text = str(value).strip().lower()
+    try:
+        return str(float(text)) if not isinstance(value, bool) else text
+    except ValueError:
+        return text
+
+
+@register_grader("no_repeated_calls")
+class NoRepeatedCalls(Grader):
+    """No tool is called twice with the same arguments, by any agent. Failed calls count.
+    `tools` limits the check to those tools."""
+
+    def __init__(self, spec):
+        super().__init__(spec)
+        self.tools = _list_opt(self, "tools")
+
+    async def grade(self, transcript, task, ctx):
+        seen: Dict[Any, List[int]] = {}
+        calls = {}
+        for e in tool_calls(transcript):
+            if self.tools and e.get("tool") not in self.tools:
+                continue
+            key = (e.get("tool"), _same_value(e.get("args") or {}))
+            seen.setdefault(key, []).append(e["index"])
+            calls.setdefault(key, f"{e.get('tool')}({e.get('args') or {}})")
+        repeated = {key: idx for key, idx in seen.items() if len(idx) > 1}
+        if repeated:
+            what = "; ".join(f"{calls[key]} x{len(idx)}" for key, idx in repeated.items())
+            return _passfail(self, False, f"repeated calls: {what}", [i for idx in repeated.values() for i in idx],
+                             {"repeated": [{"call": calls[key], "events": idx} for key, idx in repeated.items()]})
+        return _passfail(self, True, f"{len(seen)} call(s), none repeated")
 
 
 @register_grader("clarification_asked")

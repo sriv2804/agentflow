@@ -550,6 +550,7 @@ Every SSE stream ends with exactly one final event: `done` (the flow finished), 
 
 - `competitive_analysis` (default) — the [multi-agent demo](#multi-agent-demo-competitive-analysis). Scripted end-to-end run over HTTP/SSE: `python -m tests.scripts.competitive_analysis_e2e --query "..." --answer "..."`
 - `host_diagnosis` — a single agent using an [MCP server's tools](#mcp-tools)
+- `multi_step_delegation` — an orchestrator and three workers fill an office supplies order in dependent steps, with local fixed-data tools; used by `evals/suites/multi_step_delegation.yaml`
 - `qa_agent` — a single agent with web search, calculator and full memory tooling: `python -m src.tui.tui --flow qa_agent`
 
 ### Tests

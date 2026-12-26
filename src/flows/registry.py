@@ -31,5 +31,9 @@ def _load_example_flows():
         import examples.host_diagnosis  # noqa: F401
     except ImportError as e:
         print(f"Warning: could not load host_diagnosis flow: {e}")
+    try:
+        import examples.multi_step_delegation  # noqa: F401
+    except ImportError as e:
+        print(f"Warning: could not load multi_step_delegation flow: {e}")
 
 _load_example_flows()

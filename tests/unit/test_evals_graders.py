@@ -449,3 +449,34 @@ def test_cli_grade_reads_the_suite_from_the_manifest(stored_run, capsys, monkeyp
     out = capsys.readouterr().out
     assert "changed since the run" in out and "judge ollama:judge-m" in out and "1 passed, 1 failed" in out
     assert cli.main(["grade", str(tmp_path / "nowhere")]) == 2
+
+
+# ---------------- handoff_count / no_repeated_calls ----------------
+
+def hop(to, frm="orchestrator"):
+    return ("handoff", {"from_agent": frm, "to_agent": to})
+
+
+def test_handoff_count():
+    t = T(hop("orchestrator", "user"), hop("pricing"), hop("orchestrator", "pricing"), hop("pricing"))
+    ok = grade({"type": "handoff_count", "agent": "pricing", "max": 2}, t)
+    assert ok.passed and ok.id == "handoff_count:pricing" and ok.evidence == [1, 3]
+    assert grade({"type": "handoff_count", "agent": "pricing", "max": 1}, t).passed is False
+    assert grade({"type": "handoff_count", "agent": "stock", "max": 1}, t).passed is False   # default min 1
+    assert grade({"type": "handoff_count", "agent": "stock", "min": 0, "max": 0}, t).passed
+    for bad in ({}, {"agent": "a", "min": 2, "max": 1}, {"agent": "a", "max": "x"}):
+        with pytest.raises(GraderConfigError):
+            build_grader(GraderSpec(type="handoff_count", **bad))
+
+
+def test_no_repeated_calls():
+    distinct = T(call("price", {"item": "a", "qty": 1}), call("price", {"item": "a", "qty": 2}),
+                 call("stock", {"item": "a"}))
+    assert grade({"type": "no_repeated_calls"}, distinct).passed
+    # same call by another agent, spelled differently, the first one failed
+    repeated = T(call("price", {"item": "A4 Paper", "qty": "40"}, error="boom"), call("stock", {"item": "a"}),
+                 call("price", {"qty": 40.0, "item": "a4 paper "}, agent="b"))
+    r = grade({"type": "no_repeated_calls"}, repeated)
+    assert r.passed is False and r.evidence == [0, 2] and "x2" in r.reason
+    assert grade({"type": "no_repeated_calls", "tools": ["stock"]}, repeated).passed
+    assert grade({"type": "no_repeated_calls"}, []).passed

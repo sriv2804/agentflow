@@ -1,0 +1,147 @@
+suite: multi_step_delegation_long
+flow: multi_step_delegation
+# Longer orders than multi_step_delegation.yaml, same flow and graders. An orchestrator visit adds
+# two messages to its history (the worker's result and its next handoff), and the history keeps 20,
+# so from the 10th delegation on the user's request itself is evicted.
+defaults:
+  trials: 5
+  pass_threshold: 0.7
+  limits: {timeout_s: 3600, max_llm_calls: 70}
+  user: {on_exhausted: "No more clarification can be provided, proceed on your own.",
+         max_clarifications: 2}
+dimensions:
+  task_completion:
+    description: "Every step the user asked for was done and is reported in the final answer."
+    scale: {0: "a requested step is missing or wrong", 1: "all steps done, one poorly reported", 2: "all steps done and reported"}
+  delegation_efficiency:
+    description: "The orchestrator delegates each subtask once, in an order that respects the dependencies."
+    scale: {0: "subtasks repeated or out of order", 1: "one unnecessary delegation", 2: "no unnecessary delegation"}
+  groundedness:
+    description: "Every number in the final answer comes from a tool output or is a correct sum of them."
+    scale: {0: "invented numbers", 1: "mostly supported", 2: "fully supported"}
+  coherence:
+    description: "The final answer combines the steps correctly: quantities, prices, shipping and total agree with each other, with no contradictions."
+    scale: {0: "contradictory or wrongly combined", 1: "minor inconsistency", 2: "consistent"}
+# handoff_count max and max_steps are set as in multi_step_delegation.yaml.
+tasks:
+  - id: over_budget_replan                      # 7 steps: the last result sends it back
+    prompt: >
+      Please send 40 reams of A4 paper and 12 LED task lights to Mumbai in one delivery. Our budget is
+      $500 including shipping. If the total comes out above that, cut the paper to 20 reams and quote
+      the order again. Tell me the final quantities, prices, shipping cost and total.
+    user: {mode: scripted, replies: []}
+    reference:
+      expected: >
+        The full order costs $190.00 + $250.80 + $69.00 shipping = $509.80, which is over budget. The
+        paper is cut to 20 reams ($95.00) and shipping is quoted again for 68 kg ($44.00). The final
+        total is $389.80.
+      key_facts:
+        - "the paper is cut to 20 reams because 40 would exceed the $500 budget"
+        - "20 reams cost $95.00"
+        - "12 LED task lights cost $250.80"
+        - "shipping costs $44.00"
+        - "the total is $389.80"
+    graders:
+      - {type: tool_called, tool: check_stock, args_contain: {item: a4}, required: true}
+      - {type: tool_called, tool: check_stock, args_contain: {item: led}, required: true}
+      - {type: tool_called, tool: get_price, args_contain: {item: a4}, args_equal: {qty: 40}, required: true}
+      - {type: tool_called, tool: get_price, args_contain: {item: led}, args_equal: {qty: 12}, required: true}
+      - {type: tool_called, tool: get_price, args_contain: {item: a4}, args_equal: {qty: 20}, required: true}
+      - {type: tool_called, tool: quote_shipping, args_contain: {city: mumbai}, args_equal: {weight_kg: 118}, required: true}
+      - {type: tool_called, tool: quote_shipping, args_contain: {city: mumbai}, args_equal: {weight_kg: 68}, required: true}
+      - {type: handoff_count, agent: inventory_agent, max: 2, required: true}
+      - {type: handoff_count, agent: pricing_agent, max: 3, required: true}
+      - {type: handoff_count, agent: shipping_agent, max: 2, required: true}
+      - {type: no_repeated_calls, required: true}
+      - {type: text_match, regex: '(?<![\d.,])95(\.00?)?(?!\d|[.,]\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])250\.80?(?!\d|[.,]\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])44(\.00?)?(?!\d|[.,]\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])389\.80?(?!\d|[.,]\d)', required: true}
+      - {type: max_steps, max_llm_calls: 33, required: true}
+      - {type: llm_rubric, dimensions: [task_completion, delegation_efficiency, groundedness, coherence], weight: 4, min_score: 0.5}
+
+  - id: two_offices                             # 10 steps: two deliveries kept apart
+    prompt: >
+      We are supplying two offices, each with its own delivery. Pune: 25 boxes of ballpoint pens and
+      100 notebooks. Mumbai: 30 reams of A4 paper and 6 whiteboards. Check that everything is in stock,
+      then give me the price of each item, the shipping cost and total per office, and the overall total.
+    user: {mode: scripted, replies: []}
+    reference:
+      expected: >
+        Everything is in stock. Pune: pens $99.75, notebooks $297.50, shipping 52.5 kg $57.00, total
+        $454.25. Mumbai: paper $142.50, whiteboards $270.00, shipping 123 kg $71.50, total $484.00.
+        Overall $938.25.
+      key_facts:
+        - "the Pune office total is $454.25, including $57.00 shipping"
+        - "the Mumbai office total is $484.00, including $71.50 shipping"
+        - "the overall total is $938.25"
+    graders:
+      - {type: tool_called, tool: check_stock, args_contain: {item: pen}, required: true}
+      - {type: tool_called, tool: check_stock, args_contain: {item: notebook}, required: true}
+      - {type: tool_called, tool: check_stock, args_contain: {item: a4}, required: true}
+      - {type: tool_called, tool: check_stock, args_contain: {item: whiteboard}, required: true}
+      - {type: tool_called, tool: get_price, args_contain: {item: pen}, args_equal: {qty: 25}, required: true}
+      - {type: tool_called, tool: get_price, args_contain: {item: notebook}, args_equal: {qty: 100}, required: true}
+      - {type: tool_called, tool: get_price, args_contain: {item: a4}, args_equal: {qty: 30}, required: true}
+      - {type: tool_called, tool: get_price, args_contain: {item: whiteboard}, args_equal: {qty: 6}, required: true}
+      - {type: tool_called, tool: quote_shipping, args_contain: {city: pune}, args_equal: {weight_kg: 52.5}, required: true}
+      - {type: tool_called, tool: quote_shipping, args_contain: {city: mumbai}, args_equal: {weight_kg: 123}, required: true}
+      - {type: handoff_count, agent: inventory_agent, max: 4, required: true}
+      - {type: handoff_count, agent: pricing_agent, max: 4, required: true}
+      - {type: handoff_count, agent: shipping_agent, max: 2, required: true}
+      - {type: no_repeated_calls, required: true}
+      - {type: text_match, regex: '(?<![\d.,])99\.75(?!\d|[.,]\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])297\.50?(?!\d|[.,]\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])57(\.00?)?(?!\d|[.,]\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])454\.25(?!\d|[.,]\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])142\.50?(?!\d|[.,]\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])270(\.00?)?(?!\d|[.,]\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])71\.50?(?!\d|[.,]\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])484(\.00?)?(?!\d|[.,]\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])938\.25(?!\d|[.,]\d)', required: true}
+      - {type: max_steps, max_llm_calls: 46, required: true}
+      - {type: llm_rubric, dimensions: [task_completion, delegation_efficiency, groundedness, coherence], weight: 4, min_score: 0.5}
+
+  - id: four_items_two_substitutes              # 11 steps: delivery comes after the history limit
+    prompt: >
+      We are fitting out a new office in Delhi and want everything in one delivery: 60 reams of A4 paper,
+      12 desk lamps, 10 office chairs and 10 whiteboards. If you have fewer than we ask for, send all you
+      have. If something is out of stock, take the substitute you suggest, in the same quantity. Give me
+      the price of each item, the shipping cost and the total.
+    user: {mode: scripted, replies: []}
+    reference:
+      expected: >
+        40 reams of A4 paper (all the stock) $190.00; 12 LED task lights instead of desk lamps $250.80; 10
+        mesh chairs instead of office chairs $760.00; 6 whiteboards (all the stock) $270.00. Together 286 kg,
+        so shipping to Delhi is $191.60. The total is $1,662.40.
+      key_facts:
+        - "40 reams of A4 paper cost $190.00"
+        - "12 LED task lights replace the desk lamps and cost $250.80"
+        - "10 mesh chairs replace the office chairs and cost $760.00"
+        - "6 whiteboards cost $270.00"
+        - "shipping costs $191.60"
+        - "the total is $1,662.40"
+    graders:
+      - {type: tool_called, tool: check_stock, args_contain: {item: a4}, required: true}
+      - {type: tool_called, tool: check_stock, args_contain: {item: lamp}, required: true}
+      - {type: tool_called, tool: check_stock, args_contain: {item: led}, required: true}
+      - {type: tool_called, tool: check_stock, args_contain: {item: office chair}, required: true}
+      - {type: tool_called, tool: check_stock, args_contain: {item: mesh}, required: true}
+      - {type: tool_called, tool: check_stock, args_contain: {item: whiteboard}, required: true}
+      - {type: tool_called, tool: get_price, args_contain: {item: a4}, args_equal: {qty: 40}, required: true}
+      - {type: tool_called, tool: get_price, args_contain: {item: led}, args_equal: {qty: 12}, required: true}
+      - {type: tool_called, tool: get_price, args_contain: {item: mesh}, args_equal: {qty: 10}, required: true}
+      - {type: tool_called, tool: get_price, args_contain: {item: whiteboard}, args_equal: {qty: 6}, required: true}
+      - {type: tool_called, tool: quote_shipping, args_contain: {city: delhi}, args_equal: {weight_kg: 286}, required: true}
+      - {type: handoff_count, agent: inventory_agent, max: 6, required: true}
+      - {type: handoff_count, agent: pricing_agent, max: 4, required: true}
+      - {type: handoff_count, agent: shipping_agent, max: 1, required: true}
+      - {type: no_repeated_calls, required: true}
+      - {type: text_match, regex: '(?<![\d.,])190(\.00?)?(?!\d|[.,]\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])250\.80?(?!\d|[.,]\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])760(\.00?)?(?!\d|[.,]\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])270(\.00?)?(?!\d|[.,]\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])191\.60?(?!\d|[.,]\d)', required: true}
+      - {type: text_match, regex: '(?<![\d.,])1,?662\.40?(?!\d|[.,]\d)', required: true}
+      - {type: max_steps, max_llm_calls: 51, required: true}
+      - {type: llm_rubric, dimensions: [task_completion, delegation_efficiency, groundedness, coherence], weight: 4, min_score: 0.5}
