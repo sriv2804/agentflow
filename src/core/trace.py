@@ -15,6 +15,9 @@ Event types emitted by the runtime:
     clarification  agent, to, query
     final          agent, output
     error          agent, error
+    capability_error  agent, capability, hook, error
+
+Capabilities add their own events, named like their client updates: agent, capability, data.
 """
 import logging
 import threading

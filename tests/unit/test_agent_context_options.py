@@ -95,7 +95,7 @@ def test_default_prompt_matches_the_template_filled_as_before():
             connected_agents_context='- "worker" -> worker: does the work\n'
             '- "end" -> finish and send your answer to the user', execution_prompt="Coordinate.",
             always_on_tools="NAME : echo\nDESCRIPTION : Repeat a word\nARGS:\n word (str) - the word\n\n",
-            tool_group_summary="", max_loaded_groups=3, summary="", conversation_history=history,
+            tool_group_summary="", max_loaded_groups=3, capability_sections="", summary="", conversation_history=history,
             scratchpad=scratchpad, tool_call_history=calls, recent_errors="None", working_memory="(empty)")
 
     request = "CONVERSATION_HISTORY:\nROLE : user CONTENT : ship it to Delhi\n"

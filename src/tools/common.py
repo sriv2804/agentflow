@@ -6,6 +6,10 @@ import inspect
 import docstring_parser
 from src.core.skill_store import SkillStore
 from src.core.memory import ScratchPad
+from src.runtime.channel import AsyncChannel, ChannelClosed
+
+if TYPE_CHECKING:
+    from src.core.capability import Capability
 
 class Tool:
     """Base class for agent tools. Use the @tool decorator to create one."""
@@ -73,6 +77,8 @@ class ToolContext:
     working_dir: Optional[str] = None
     storage_session_id: Optional[str] = None  # storage namespace from config
     mcp: Optional[Any] = None                 # the session's MCP connections (McpConnections)
+    capabilities: Optional[Dict[str, "Capability"]] = None   # the agent's capabilities, by name
+    channel: Optional[AsyncChannel] = None
     
 @dataclass
 class ToolGroup:
@@ -148,6 +154,8 @@ class ToolManager:
         working_dir : Optional[str] = None,
         storage_session_id : Optional[str] = None,
         mcp : Optional[Any] = None,
+        capabilities : Optional[Dict[str, "Capability"]] = None,
+        channel : Optional[AsyncChannel] = None,
     ):
         if self.tool_context:
             return
@@ -163,6 +171,8 @@ class ToolManager:
         self.tool_context.working_dir = working_dir
         self.tool_context.storage_session_id = storage_session_id
         self.tool_context.mcp = mcp
+        self.tool_context.capabilities = capabilities or {}
+        self.tool_context.channel = channel
     
     def get_tool_group(self, tool_grp_name : str):
         return self.tool_grp_dict.get(tool_grp_name, None)
@@ -184,6 +194,8 @@ class ToolManager:
         try:
             res = await tool(**tool_args, _ctx = self.tool_context)
             tool_call.output=res
+        except ChannelClosed:
+            raise   # the client is gone: nothing the LLM can recover from
         except Exception as e:
             tool_call.exception = str(e)
         finally:
@@ -194,7 +206,8 @@ class ToolManager:
                 f"RESULT: {tool_call.output} | "
                 f"ERROR: {tool_call.exception}\n"
                 )
-            return res
+        #not in the finally: a return there would swallow ChannelClosed and cancellation
+        return res
     
     def get_tool_call_history(self) -> str:
         #tool_call_str to be inserted into the prompt of LLM in markdown format

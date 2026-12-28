@@ -3,12 +3,15 @@ from typing import Any, Dict, Optional, List, TYPE_CHECKING
 from dataclasses import dataclass
 from pathlib import Path
 import asyncio
+import inspect
 import json
+import logging
 import os
 import re
 import time
 import yaml
 
+from src.core.capability import Capability, CapContext, StepInfo
 from src.core.memory import MemoryManager, DEFAULT_TRAIL_LEN
 from src.tools.common import Tool, ToolCall, ToolManager, ToolContext, ToolGroup
 from src.utils.llm import LLM, llm_settings
@@ -19,9 +22,12 @@ from src.core.recall_store import RecallStore
 from src.core.fact_store import FactStore
 from src.core.storage import get_working_memory_path, get_conversation_history_path
 from src.core.trace import tracer_of, safe_emit
+from src.runtime.channel import ChannelClosed
 
 if TYPE_CHECKING:
     from src.core.session import SessionContext, AgentContext
+
+logger = logging.getLogger("agentflow.agent")
 
 @dataclass
 class RuntimeState:
@@ -64,7 +70,8 @@ class Agent:
         trail_keep : Optional[int] = None,
         pin_user_request : bool = False,
         max_history : Optional[int] = None,
-        description : str = ""
+        description : str = "",
+        capabilities : Optional[List[Capability]] = None
     ):
         self.agent_name = agent_name
         self.description = description   # one line, shown to the agents that can hand off to this one
@@ -101,7 +108,13 @@ class Agent:
             api_key_env = llm_cfg.get("api_key_env") if same_backend else None,
         )
         self.tool_grps = tool_grps
-        self.always_on_tools = always_on_tools
+        self.capabilities: Dict[str, Capability] = {}
+        for cap in capabilities or []:
+            if not cap.name or cap.name in self.capabilities:
+                raise ValueError(f"Agent '{agent_name}': capability name '{cap.name}' is empty or used twice")
+            self.capabilities[cap.name] = cap
+        self._cap_ctxs: Dict[str, CapContext] = {}   # set by _bind_capabilities()
+        self.always_on_tools = self._with_capability_tools(always_on_tools)
         self.prompt_template = PromptReader.read_prompt()
         self.execution_prompt = PromptReader.read_execution_prompt(execution_prompt_path)
         self.resolver = resolver
@@ -109,7 +122,7 @@ class Agent:
 
         storage_cfg = config.get("storage", {})
         self.working_dir = storage_cfg.get("working_dir", ".agentflow")
-        self.tool_manager = ToolManager(tool_grps, always_on_tools)
+        self.tool_manager = ToolManager(tool_grps, self.always_on_tools)
 
         #storage is scoped to the runtime session id, which is only known once
         #execute() runs (flow builders don't receive it) -> bound in _bind_storage()
@@ -138,6 +151,60 @@ class Agent:
 
         
         
+    def _with_capability_tools(self, always_on_tools: List[Tool]) -> List[Tool]:
+        cap_tools = [t for cap in self.capabilities.values() for t in cap.tools()]
+        taken = {t.name for t in always_on_tools} | {t.name for grp in self.tool_grps for t in grp.tools}
+        for t in cap_tools:
+            if t.name in taken:
+                raise ValueError(f"Agent '{self.agent_name}': capability tool '{t.name}' clashes with another tool")
+            taken.add(t.name)
+        return [*always_on_tools, *cap_tools]
+
+    async def _call_hook(self, cap: Capability, hook: str, *args) -> Any:
+        """Run one capability hook. A failure is reported and returns None; ChannelClosed propagates."""
+        cap_ctx = self._cap_ctxs[cap.name]
+        try:
+            result = getattr(cap, hook)(cap_ctx, *args)
+            return await result if inspect.isawaitable(result) else result
+        except ChannelClosed:
+            raise
+        except Exception as e:
+            logger.exception("agent %s: capability %s failed in %s", self.agent_name, cap.name, hook)
+            safe_emit(cap_ctx.tracer, "capability_error", agent=self.agent_name, capability=cap.name,
+                      hook=hook, error=f"{type(e).__name__}: {e}")
+            return None
+
+    async def _bind_capabilities(self, session_context: SessionContext, agent_context: AgentContext) -> None:
+        for cap in self.capabilities.values():
+            if cap.name in self._cap_ctxs:
+                continue
+            self._cap_ctxs[cap.name] = CapContext(
+                capability=cap.name,
+                agent_name=self.agent_name,
+                session_id=session_context.session_id,
+                storage_session_id=self.session_id,
+                working_dir=self.working_dir,
+                memory_manager=agent_context.memory_manager,
+                channel=session_context.channel,
+                tracer=tracer_of(session_context),
+                agent_context=agent_context,
+            )
+            await self._call_hook(cap, "bind")
+
+    async def _render_capabilities(self) -> str:
+        """Each capability's section in its own tag, stable ones first; "" when there are none."""
+        sections = ""
+        for cap in sorted(self.capabilities.values(), key=lambda c: not c.stable):
+            text = await self._call_hook(cap, "render")
+            if text:
+                sections += f"\n<{cap.name}>\n{text}\n</{cap.name}>\n"
+        return sections
+
+    async def _after_step(self, step: StepInfo, scratchpad) -> None:
+        for cap in self.capabilities.values():
+            for line in await self._call_hook(cap, "after_step", step) or []:
+                scratchpad.append_trail(line)
+
     def _handle_memory_pressure(self, agent_memory_manager: MemoryManager, scratchpad) -> None:
         if agent_memory_manager.should_trigger_memory_pressure():
             agent_memory_manager.mark_pressure_triggered()
@@ -189,6 +256,7 @@ class Agent:
             #resumed sessions pick up where they left off
             agent_memory_manager.load_history(history_path)
             agent_context.memory_manager = agent_memory_manager
+        await self._bind_capabilities(session_context, agent_context)
         scratchpad = agent_memory_manager.scratchpad
         if callee_agent == "user":
             agent_memory_manager.start_user_request(input_data)
@@ -208,7 +276,9 @@ class Agent:
             agent_name=self.agent_name,
             working_dir=self.working_dir,
             storage_session_id=self.session_id,
-            mcp=getattr(session_context, "mcp", None)
+            mcp=getattr(session_context, "mcp", None),
+            capabilities=self.capabilities,
+            channel=session_context.channel
         )
         runtime_state = RuntimeState()
         channel = session_context.channel
@@ -230,16 +300,20 @@ class Agent:
                           error=str(tool_call.exception) if tool_call.exception else None,
                           latency_s=round(time.monotonic() - tool_started, 4))
                 runtime_state.pending_tool_call = False
+                tool_step = StepInfo(action="tool_call", iteration=agent_context.iteration,
+                                     tool_name=tool_call.tool_name, tool_args=tool_call.args, tool_ran=True)
                 if tool_call.exception:
                     scratchpad.append_trail(
                     f"[FAILED TOOL CALL] {tool_call.tool_name}({tool_call.args}) -> EXCEPTION : {tool_call.exception}"
                     )
                     #setting this so that the LLM can decide whether this as a 
                     #recoverable error or not
+                    await self._after_step(tool_step, scratchpad)
                     continue
                 scratchpad.append_trail(
                     f"[TOOL CALL] {tool_call.tool_name}({tool_call.args}) -> {result}"
                 )
+                await self._after_step(tool_step, scratchpad)
             elif runtime_state.needs_clarification:
                 query = runtime_state.clarification
                 agent_memory_manager.append_msg(role=self.agent_name, content=f"[to {self.resolver}] {query}")
@@ -270,6 +344,7 @@ class Agent:
                         data = query
                     )
             else:
+                capability_sections = await self._render_capabilities()
                 # print(f"--- SCRATCHPAD AT THIS STEP ---\n{scratchpad.get_scratchpad_str()}\n---")
                 prompt_for_llm = self.prompt_template.format(
                     agent_name=self.agent_name,
@@ -279,6 +354,7 @@ class Agent:
                     always_on_tools=tool_manager.get_always_on_tools(),
                     tool_group_summary=tool_manager.get_group_summary(),
                     max_loaded_groups=scratchpad.max_tool_grps,
+                    capability_sections=capability_sections,
                     summary=agent_memory_manager.summary,
                     conversation_history=agent_memory_manager.get_messages(),
                     scratchpad=scratchpad.get_scratchpad_str(),
@@ -334,6 +410,16 @@ class Agent:
                     "agent": self.agent_name,
                     "content": summary
                 })
+                agent_context.iteration += 1
+                chosen_tool = runtime_state.tool_call
+                await self._after_step(StepInfo(
+                    action=self._action_of(runtime_state),
+                    iteration=agent_context.iteration,
+                    tool_name=chosen_tool.tool_name if chosen_tool else None,
+                    tool_args=chosen_tool.args if chosen_tool else None,
+                    yield_action=runtime_state.yield_action,
+                    yield_output=runtime_state.yield_output
+                ), scratchpad)
         if runtime_state.irrecoverable_error:
             # this path still sends a normal "done": the trace is how a client tells it from success
             safe_emit(tracer, "error", agent=self.agent_name, error=runtime_state.error_ctx)
@@ -358,6 +444,13 @@ class Agent:
             role=self.agent_name,
             content=f"[to {yield_target}] {runtime_state.yield_output}"
         )
+        edge = Edge(
+            callee = self.agent_name,
+            call_to = runtime_state.yield_action,
+            data = runtime_state.yield_output
+        )
+        for cap in self.capabilities.values():
+            await self._call_hook(cap, "on_handoff", edge)
         if self.reset_trail_on_handoff:
             scratchpad.reset_trail()
         agent_memory_manager.update_summary()
@@ -369,11 +462,7 @@ class Agent:
                 "agent": self.agent_name,
                 "content": runtime_state.yield_output
             })
-        return Edge(
-            callee = self.agent_name,
-            call_to = runtime_state.yield_action,
-            data = runtime_state.yield_output
-        )
+        return edge
     
     def _emit_llm_call(self, tracer, started: float, parse_ok: bool, summary: str = None,
                        action: str = None, error: str = None) -> None:

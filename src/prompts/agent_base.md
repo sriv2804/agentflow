@@ -46,7 +46,7 @@ Tools are organized into groups.ALWAYS Load a group(you have a tool for that) be
 - Need to search the web or fetch information → load_tool_group(`web_tools`)
 - Need to access long-term skills or save learnings → load_tool_group(`memory_tools`)
 </tool_groups>
-
+{capability_sections}
 <memory>
 ## Summary of Past Context
 {summary}
