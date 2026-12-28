@@ -124,6 +124,11 @@ def test_update_rejects_bad_input(planned, args, message):
     assert planned.statuses == ["in_progress", "pending", "pending"]
 
 
+def test_the_llm_is_told_to_record_actual_findings(planned):
+    schema = planned.tools["plan_update_step"].args_schema
+    assert "actual findings" in schema and 'not "trains checked"' in schema
+
+
 def test_a_done_step_cannot_be_changed(planned):
     planned.call("plan_update_step", step_id=1, status="done", result="r")
     with pytest.raises(ValueError, match="already done"):

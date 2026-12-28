@@ -256,7 +256,9 @@ class PlanningCapability(Capability):
             Args:
                 step_id: the step's number in the plan
                 status: "done" or "failed"
-                result: one line, what the step found or why it failed
+                result: one line with the actual findings that later steps or the final answer need, such as
+                    quantities, prices and names. Write "train 09:40, 2 seats left, $36", not "trains checked".
+                    If the step failed, say why
                 note: optional extra detail
             """
             plan: PlanState = cap._ctx.state
