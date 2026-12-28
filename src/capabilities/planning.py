@@ -28,8 +28,11 @@ from src.core.storage import get_session_dir
 from src.tools.common import Tool, tool
 
 MAX_STEPS = 8
-STALL_AFTER = 4   # iterations without a status change
-STALL_LINE = "[SYSTEM] progress stalled: revise the plan or explain"
+STALL_AFTER = 10   # replies of the agent (handoffs, tool calls, questions) without a plan update
+STALL_LINE = ("[SYSTEM] Possible stall: no plan update in the last {n} steps. If work is progressing, carry on; "
+              "otherwise update or revise the plan.")
+REPEAT_LINE = ("[SYSTEM] Possible stall: you already sent this same request to {to}. If that was intended, carry on; "
+               "otherwise use the earlier result or revise the plan.")
 
 STRATEGY_DIR = Path(__file__).parent.parent / "prompts" / "plan_strategies"
 DEFAULT_STRATEGY = "adaptive"
@@ -182,7 +185,7 @@ class PlanningCapability(Capability):
         plan.stalled = True
         await self._save(cap_ctx)
         await self.notify(cap_ctx, "plan_stalled", plan.public())
-        return [STALL_LINE]
+        return [REPEAT_LINE.format(to=step.yield_action) if repeated else STALL_LINE.format(n=self.stall_after)]
 
     async def on_handoff(self, cap_ctx: CapContext, edge) -> None:
         plan: PlanState = cap_ctx.state

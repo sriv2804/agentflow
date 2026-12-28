@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from src.capabilities.planning import STALL_LINE, PlanningCapability, describe_update, planner_agent
+from src.capabilities.planning import REPEAT_LINE, STALL_AFTER, STALL_LINE, PlanningCapability, describe_update, planner_agent
 from src.core.capability import CapContext, StepInfo
 from src.core.flow import Edge
 from src.core.session import AgentContext
@@ -15,6 +15,9 @@ from src.runtime.channel import ChannelClosed
 
 STEPS = [{"desc": "check stock", "owner": "inventory_agent"}, {"desc": "get prices", "owner": "pricing_agent"},
          {"desc": "quote shipping", "owner": "shipping_agent"}]
+
+
+STALLED = [STALL_LINE.format(n=STALL_AFTER)]
 
 
 class Session:
@@ -222,21 +225,30 @@ def test_add_steps_rejects_bad_input(planned, tmp_path):
 def test_unfinished_partial_plan_can_stall(s):
     s.call("plan_create", goal="g", steps=["a"], more_to_come=True)
     s.call("plan_update_step", step_id=1, status="done", result="r")
-    assert [s.step() for _ in range(4)][-1] == [STALL_LINE]
+    assert [s.step() for _ in range(10)][-1] == STALLED
 
 
 # --- stalls ------------------------------------------------------------------------
 
-def test_stall_fires_once_after_four_idle_iterations(planned):
-    lines = [planned.step() for _ in range(8)]
-    assert lines == [[], [], [], [STALL_LINE], [], [], [], []]
+def test_stall_fires_once_after_ten_idle_replies(planned):
+    lines = [planned.step() for _ in range(25)]
+    assert lines == [[]] * 9 + [STALLED] + [[]] * 15
+    assert "no plan update in the last 10 steps" in STALLED[0]
     assert [u["event"] for u in planned.updates].count("plan_stalled") == 1
 
 
 def test_a_status_change_allows_a_new_stall(planned):
-    [planned.step() for _ in range(4)]
+    [planned.step() for _ in range(10)]
     planned.call("plan_update_step", step_id=1, status="done", result="r")
-    assert [planned.step() for _ in range(4)] == [[], [], [], [STALL_LINE]]
+    assert [planned.step() for _ in range(10)] == [[]] * 9 + [STALLED]
+
+
+def test_questions_to_the_user_count_until_the_plan_changes(planned):
+    assert [planned.step("clarification") for _ in range(10)] == [[]] * 9 + [STALLED]
+
+
+def test_handoffs_with_new_requests_count_too(planned):
+    assert [planned.hand_off("inventory_agent", f"Check item {i}") for i in range(10)] == [[]] * 9 + [STALLED]
 
 
 def test_same_subtask_to_the_same_agent_is_a_stall(tmp_path):
@@ -245,14 +257,14 @@ def test_same_subtask_to_the_same_agent_is_a_stall(tmp_path):
     assert s.hand_off("inventory_agent", "Check pens") == []
     assert s.hand_off("inventory_agent", "Check paper") == []
     assert s.hand_off("pricing_agent", "Check pens") == []
-    assert s.hand_off("inventory_agent", " check  PENS ") == [STALL_LINE]
+    assert s.hand_off("inventory_agent", " check  PENS ") == [REPEAT_LINE.format(to="inventory_agent")]
 
 
 def test_no_stall_without_a_plan_or_when_all_is_done(s):
-    assert [s.step() for _ in range(6)] == [[]] * 6
+    assert [s.step() for _ in range(12)] == [[]] * 12
     s.call("plan_create", goal="g", steps=["a"])
     s.call("plan_update_step", step_id=1, status="done", result="r")
-    assert [s.step() for _ in range(6)] == [[]] * 6
+    assert [s.step() for _ in range(12)] == [[]] * 12
 
 
 # --- storage -----------------------------------------------------------------------
@@ -307,7 +319,7 @@ def test_terminal_text(planned):
                                        "  1. [in_progress] check stock (inventory_agent)"]
     planned.call("plan_update_step", step_id=1, status="done", result="r")
     assert last() == "[plan 2/3] now: get prices (pricing_agent)"
-    [planned.step() for _ in range(4)]
+    [planned.step() for _ in range(10)]
     assert last() == "[plan 2/3] warning: no progress on the plan"
     planned.call("plan_update_step", step_id=2, status="failed", result="no price")
     assert last() == "[plan 1/3] step failed: get prices -> no price"

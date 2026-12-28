@@ -327,7 +327,7 @@ orchestrator = planner_agent(agent_name="orchestrator", resolver="user", ...)
 
 - The LLM writes the plan with `plan_create`, closes steps with `plan_update_step`, extends it with `plan_add_steps` and changes course with `plan_revise`. The code starts the next step, and every prompt shows the plan with each step's result.
 - `plan_strategy` sets the planning guidance shown to the LLM. `"adaptive"` (the default) plans the steps it can already see and adds the rest as results come in; `"upfront"` plans everything at once. For your own, pass a `Path` to a text file. A strategy only changes the guidance: the tools and their checks stay the same.
-- If nothing changes for 4 iterations, or the same subtask goes to the same agent twice, the trail gets a one-time note to revise the plan or explain.
+- If the plan is not updated for 10 replies (handoffs, tool calls or questions to the user), or the same request goes to the same agent twice, the trail gets one note about a possible stall. It is only a warning: the agent decides whether to carry on or revise the plan. `PlanningCapability(stall_after=...)` changes the limit.
 - The plan is saved as `plan.json` in the session's directory, so a resumed session continues it. One agent per session can plan.
 - Clients get `plan_created`, `plan_step_updated`, `plan_steps_added`, `plan_revised` and `plan_stalled` updates with the whole plan. The TUI prints them.
 
