@@ -300,6 +300,7 @@ Agent(
 
 - `execution_prompt_path` — a markdown file defining the agent's role, persona, and instructions. This is the only agent-specific configuration.
 - `model_name`, `model_backend` (optional) — override the `config.yaml` default for this agent only.
+- `reset_trail_on_handoff`, `trail_keep`, `pin_user_request`, `max_history` — optional context settings, mainly for orchestrators. See [Context options](#context-options).
 - `resolver` — either `"user"` (clarifications go to the human over the channel) or another agent's name (clarifications are routed to that agent by the flow).
 
 ### Wiring agents together
@@ -315,7 +316,7 @@ orchestrator - "research" >> researcher
 researcher - "orchestrator" >> orchestrator   # return edge: results and clarifications
 ```
 
-At runtime, `AgentsFlow` drives execution: it calls `agent.execute()`, reads the returned `Edge`, looks up `successors[yield_action]`, and advances to the next agent — passing the previous agent's output as the new agent's input. A `yield_action` of `"end"` finishes the flow and sends the final answer to the client. When an agent yields, its reasoning trail is cleared and the handoff is recorded in its own conversation history.
+At runtime, `AgentsFlow` drives execution: it calls `agent.execute()`, reads the returned `Edge`, looks up `successors[yield_action]`, and advances to the next agent — passing the previous agent's output as the new agent's input. A `yield_action` of `"end"` finishes the flow and sends the final answer to the client. When an agent yields, its reasoning trail is cleared (unless `reset_trail_on_handoff=False`) and the handoff is recorded in its own conversation history.
 
 ---
 
@@ -352,6 +353,17 @@ Distinct memory scopes, each designed for a specific job. All persistent state l
 As history fills up, a **memory pressure system** kicks in:
 - At 70% capacity → a system instruction is injected into the scratchpad telling the LLM to offload important context to `fact_write` or `working_memory_update` before continuing
 - At 100% capacity → oldest 30% of history is evicted
+
+#### Context options
+
+An orchestrator is called again after every handoff, so it can need more of its past than a worker does. Four optional `Agent` arguments control this; the defaults change nothing.
+
+| Argument | Default | Effect |
+| --- | --- | --- |
+| `reset_trail_on_handoff` | `True` | `False` keeps the reasoning trail when the agent yields |
+| `trail_keep` | `None` (20) | How many trail entries to keep, oldest dropped first |
+| `pin_user_request` | `False` | `True` keeps the user's current request out of eviction, at the top of the history. A new request replaces it; answers to clarifications are ordinary messages |
+| `max_history` | `None` (20) | How many messages of history to keep. The 70% and 100% thresholds scale with it |
 
 ### Task scope — scratchpad
 

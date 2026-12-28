@@ -63,7 +63,7 @@ Tools are organized into groups.ALWAYS Load a group(you have a tool for that) be
 <scratchpad>
 ## Scratchpad (your reasoning trail and loaded tool groups)
 This shows your loaded tool groups, active skill, and reasoning trail for the current task.
-Resets once you yield or hand off to another agent.
+May reset when you hand off to another agent.
 
 {scratchpad}
 </scratchpad>
