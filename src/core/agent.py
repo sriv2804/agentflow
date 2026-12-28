@@ -63,9 +63,11 @@ class Agent:
         reset_trail_on_handoff : bool = True,
         trail_keep : Optional[int] = None,
         pin_user_request : bool = False,
-        max_history : Optional[int] = None
+        max_history : Optional[int] = None,
+        description : str = ""
     ):
         self.agent_name = agent_name
+        self.description = description   # one line, shown to the agents that can hand off to this one
         for option, value in (("trail_keep", trail_keep), ("max_history", max_history)):
             if value is not None and value < 1:
                 raise ValueError(f"Agent '{agent_name}': {option} must be at least 1, got {value}")
@@ -102,10 +104,6 @@ class Agent:
         self.always_on_tools = always_on_tools
         self.prompt_template = PromptReader.read_prompt()
         self.execution_prompt = PromptReader.read_execution_prompt(execution_prompt_path)
-        #connected_agents_ctx will be used by this agent to refer to the
-        #description of the agents it is connected to, will be helpful in
-        #conjunction with the messages in memory manager
-        self.connected_agents_ctx = {}
         self.resolver = resolver
         self.successors: Dict[str | "Agent"] = {}
 
@@ -174,8 +172,6 @@ class Agent:
         input_edge : Edge
     )-> Edge:
         callee_agent, call_to, input_data = input_edge.callee, input_edge.call_to, input_edge.data
-        if callee_agent not in self.connected_agents_ctx:
-            self.connected_agents_ctx[callee_agent] = flow_context.get_agent_description(callee_agent)
         self._bind_storage(session_context.session_id)
         agent_memory_manager = agent_context.memory_manager
         if agent_memory_manager is None:
@@ -278,7 +274,7 @@ class Agent:
                 prompt_for_llm = self.prompt_template.format(
                     agent_name=self.agent_name,
                     flow_description=flow_context.flow_description,
-                    connected_agents_context=str(self.connected_agents_ctx),
+                    connected_agents_context=self._routes_str(),
                     execution_prompt=self.execution_prompt,
                     always_on_tools=tool_manager.get_always_on_tools(),
                     tool_group_summary=tool_manager.get_group_summary(),
@@ -497,7 +493,18 @@ class Agent:
         else:
             raise ValueError(f"Unknown action '{action}'. Must be one of: tool_call, clarification, yield, error")
         
+    def _routes_str(self) -> str:
+        """The agents this one can hand off to, one per line, each with the yield_action that reaches it."""
+        lines = []
+        for action, dest in self.successors.items():
+            description = dest.get_description()
+            lines.append(f'- "{action}" -> {dest.agent_name}' + (f": {description}" if description else ""))
+        if self.resolver == "user":
+            #not listed for the others: a worker that yields "end" stops the whole flow
+            lines.append('- "end" -> finish and send your answer to the user')
+        return "\n".join(lines) if lines else "(none)"
+
     def get_description(self) -> str:
-        return ""
+        return self.description
 
         
