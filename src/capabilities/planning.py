@@ -1,10 +1,14 @@
 """
 PlanningCapability: an explicit plan for an agent that splits work across others.
 
-The LLM writes the plan and says when a step is done or failed, through three
+The LLM writes the plan and says when a step is done or failed, through its
 tools. The code only moves the next step to in_progress, saves the plan and warns
 when nothing advances. The plan is shown in every prompt, so it outlives history
 eviction and trail resets.
+
+How to plan is told by a strategy, a text file shown under the plan: "adaptive"
+(the default: plan what you can see, add the rest later), "upfront" (the whole plan
+at once), or a file of your own. It only guides the LLM; the tools' checks stay.
 
 The plan is saved as plan.json in the session's storage folder, so one agent per
 session can plan. A plan whose request was answered is not loaded again.
@@ -16,7 +20,7 @@ import json
 import os
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from src.core.agent import Agent
 from src.core.capability import Capability, CapContext, StepInfo
@@ -27,9 +31,25 @@ MAX_STEPS = 8
 STALL_AFTER = 4   # iterations without a status change
 STALL_LINE = "[SYSTEM] progress stalled: revise the plan or explain"
 
-RULES = """Rules: plan 3-6 milestones, each needing several actions. Create the plan before your first handoff.
-Mark each step done or failed when its result comes back, with a one-line result; the next step moves to
-in_progress for you. If a step fails or no longer fits, revise the plan."""
+STRATEGY_DIR = Path(__file__).parent.parent / "prompts" / "plan_strategies"
+DEFAULT_STRATEGY = "adaptive"
+
+
+def load_strategy(strategy: Union[str, Path]) -> str:
+    """The text of a built-in strategy, given its name, or of your own, given a Path."""
+    if isinstance(strategy, Path):
+        path = strategy
+        if not path.is_file():
+            raise FileNotFoundError(f"Plan strategy file not found at: {path}")
+    else:
+        path = STRATEGY_DIR / f"{strategy}.md"
+        built_in = sorted(p.stem for p in STRATEGY_DIR.glob("*.md"))
+        if strategy not in built_in:
+            raise ValueError(f"Unknown plan strategy '{strategy}'. Built in: {built_in}; pass a Path for your own")
+    text = path.read_text(encoding="utf-8").strip()
+    if not text:
+        raise ValueError(f"Plan strategy file is empty: {path}")
+    return text
 
 
 @dataclass
@@ -48,6 +68,7 @@ class PlanState:
     steps: List[PlanStep] = field(default_factory=list)
     assumptions: List[str] = field(default_factory=list)
     revision: int = 0
+    more_to_come: bool = False        # the LLM left out steps it can't know yet
     # harness only, never shown to the LLM as such
     last_status_change_iteration: int = 0
     handoffs: List[Dict[str, Any]] = field(default_factory=list)   # {step_id, to, iteration, task}
@@ -72,6 +93,7 @@ class PlanState:
         """What clients see."""
         return {
             "goal": self.goal, "revision": self.revision, "done": self.done, "total": len(self.steps),
+            "more_to_come": self.more_to_come,
             "current": self.current.id if self.current else None,
             "steps": [asdict(s) for s in self.steps],
         }
@@ -83,6 +105,12 @@ class PlanState:
 
 def _one_line(value: Any) -> str:
     return " ".join(str(value or "").split())
+
+
+def _flag(value: Any) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError(f"more_to_come must be true or false, got {value!r}")
+    return value
 
 
 def _parse_steps(steps: Any, first_id: int) -> List[PlanStep]:
@@ -104,7 +132,8 @@ def _parse_steps(steps: Any, first_id: int) -> List[PlanStep]:
 class PlanningCapability(Capability):
     name = "planning"
 
-    def __init__(self, stall_after: int = STALL_AFTER):
+    def __init__(self, stall_after: int = STALL_AFTER, strategy: Union[str, Path] = DEFAULT_STRATEGY):
+        self.rules = load_strategy(strategy)
         self.stall_after = stall_after
         self._ctx: Optional[CapContext] = None   # set by bind(); the tools below run on it
 
@@ -125,19 +154,23 @@ class PlanningCapability(Capability):
     def render(self, cap_ctx: CapContext) -> str:
         plan: PlanState = cap_ctx.state
         if not plan.steps:
-            return f"No plan yet.\n{RULES}"
+            return f"No plan yet.\n{self.rules}"
         lines = [f"Goal: {plan.goal}", f"Plan (revision {plan.revision}):"]
         lines += [f"  {_step_line(asdict(s))}" for s in plan.steps]
         if plan.assumptions:
             lines.append(f"Assumptions: {'; '.join(plan.assumptions)}")
         ago = cap_ctx.iteration - plan.last_status_change_iteration
-        lines.append(f"Progress: {plan.done} of {len(plan.steps)} done; "
-                     f"last change {ago} step{'' if ago == 1 else 's'} ago")
-        return "\n".join([*lines, RULES])
+        progress = f"{plan.done} of {len(plan.steps)} done" + (", more steps to come" if plan.more_to_come else "")
+        lines.append(f"Progress: {progress}; last change {ago} step{'' if ago == 1 else 's'} ago")
+        if plan.more_to_come and plan.done == len(plan.steps):
+            lines.append("Every step so far is done: add the next ones with plan_add_steps, "
+                         "or answer the user if nothing is left to do.")
+        return "\n".join([*lines, self.rules])
 
     async def after_step(self, cap_ctx: CapContext, step: StepInfo) -> List[str]:
         plan: PlanState = cap_ctx.state
-        if plan.stalled or not any(s.status != "done" for s in plan.steps):
+        unfinished = plan.more_to_come or plan.done < len(plan.steps)
+        if not plan.steps or plan.stalled or not unfinished:
             return []
         if step.action == "yield" and step.yield_action == "end":
             return []
@@ -192,12 +225,14 @@ class PlanningCapability(Capability):
         cap = self
 
         @tool(name="plan_create", description="Create your plan, before the first handoff. Refused if a plan exists.")
-        async def plan_create(goal: str, steps: list, assumptions: list = None, _ctx=None) -> str:
+        async def plan_create(goal: str, steps: list, assumptions: list = None, more_to_come: bool = False,
+                              _ctx=None) -> str:
             """
             Args:
                 goal: what the user wants, in one line
                 steps: 1 to 8 milestones in order, each {"desc": "<what>", "owner": "<agent that does it>"}
                 assumptions: optional list of things you take for granted
+                more_to_come: true if you left out later steps because they depend on results you don't have yet
             """
             plan: PlanState = cap._ctx.state
             if plan.steps:
@@ -207,7 +242,7 @@ class PlanningCapability(Capability):
             if assumptions is not None and not isinstance(assumptions, list):
                 raise ValueError("assumptions must be a list")
             plan = PlanState(goal=_one_line(goal), steps=_parse_steps(steps, first_id=1),
-                             assumptions=[_one_line(a) for a in assumptions or []])
+                             assumptions=[_one_line(a) for a in assumptions or []], more_to_come=_flag(more_to_come))
             plan.start_next()
             cap._ctx.state = plan
             return await cap._changed("plan_created")
@@ -236,12 +271,34 @@ class PlanningCapability(Capability):
                 plan.start_next()
             return await cap._changed("plan_step_updated")
 
+        @tool(name="plan_add_steps", description="Add steps to the end of your plan, once you know what comes next.")
+        async def plan_add_steps(steps: list, more_to_come: bool = False, _ctx=None) -> str:
+            """
+            Args:
+                steps: the new milestones, in the same form as in plan_create
+                more_to_come: true if still more steps will follow later
+            """
+            plan: PlanState = cap._ctx.state
+            if not plan.steps:
+                raise ValueError("there is no plan yet: use plan_create")
+            failed = [s.id for s in plan.steps if s.status == "failed"]
+            if failed:
+                raise ValueError(f"step {failed[0]} failed: use plan_revise to replace it")
+            new_steps = _parse_steps(steps, first_id=max(s.id for s in plan.steps) + 1)
+            if len(plan.steps) - plan.done + len(new_steps) > MAX_STEPS:
+                raise ValueError(f"a plan has at most {MAX_STEPS} unfinished steps: merge some into milestones")
+            plan.more_to_come = _flag(more_to_come)
+            plan.steps += new_steps
+            plan.start_next()
+            return await cap._changed("plan_steps_added")
+
         @tool(name="plan_revise", description="Replace the steps of your plan that are not done yet.")
-        async def plan_revise(steps: list, reason: str, _ctx=None) -> str:
+        async def plan_revise(steps: list, reason: str, more_to_come: bool = False, _ctx=None) -> str:
             """
             Args:
                 steps: the new remaining milestones, in the same form as in plan_create; done steps are kept
                 reason: one line, why the plan changes
+                more_to_come: true if still more steps will follow later
             """
             plan: PlanState = cap._ctx.state
             if not plan.steps:
@@ -250,12 +307,13 @@ class PlanningCapability(Capability):
                 raise ValueError("reason is empty")
             #new ids, so a number never means two different steps
             new_steps = _parse_steps(steps, first_id=max(s.id for s in plan.steps) + 1)
+            plan.more_to_come = _flag(more_to_come)
             plan.steps = [s for s in plan.steps if s.status == "done"] + new_steps
             plan.revision += 1
             plan.start_next()
             return await cap._changed("plan_revised", reason=_one_line(reason))
 
-        return [plan_create, plan_update_step, plan_revise]
+        return [plan_create, plan_update_step, plan_add_steps, plan_revise]
 
 
 def _task_key(data: Any) -> str:
@@ -276,9 +334,10 @@ def _step_line(step: Dict[str, Any]) -> str:
 
 def describe_update(event: str, plan: Dict[str, Any]) -> str:
     """A capability_update of this capability as terminal text."""
-    if event in ("plan_created", "plan_revised"):
+    if event in ("plan_created", "plan_steps_added", "plan_revised"):
         title = f"Plan (revision {plan['revision']})" + (f": {plan['reason']}" if plan.get("reason") else "")
-        return "\n".join([f"{title}\n  Goal: {plan['goal']}", *(f"  {_step_line(s)}" for s in plan["steps"])])
+        more = ["  ... more steps to come"] if plan["more_to_come"] else []
+        return "\n".join([f"{title}\n  Goal: {plan['goal']}", *(f"  {_step_line(s)}" for s in plan["steps"]), *more])
     current = next((i for i, s in enumerate(plan["steps"], 1) if s["id"] == plan["current"]), None)
     where = f"[plan {current or plan['done']}/{plan['total']}]"
     if event == "plan_stalled":
@@ -287,11 +346,13 @@ def describe_update(event: str, plan: Dict[str, Any]) -> str:
         step = plan["steps"][current - 1]
         return f"{where} now: {step['desc']}" + (f" ({step['owner']})" if step["owner"] else "")
     failed = [s for s in plan["steps"] if s["status"] == "failed"]
-    return f"{where} step failed: {failed[-1]['desc']} -> {failed[-1]['result']}" if failed else f"{where} all steps done"
+    if failed:
+        return f"{where} step failed: {failed[-1]['desc']} -> {failed[-1]['result']}"
+    return f"{where} " + ("steps so far done, more to come" if plan["more_to_come"] else "all steps done")
 
 
-def planner_agent(**kw) -> Agent:
+def planner_agent(*, plan_strategy: Union[str, Path] = DEFAULT_STRATEGY, **kw) -> Agent:
     """An Agent set up to plan and to keep the context that planning needs."""
     options = {"reset_trail_on_handoff": False, "trail_keep": 10, "pin_user_request": True, **kw}
-    options["capabilities"] = [*(kw.get("capabilities") or []), PlanningCapability()]
+    options["capabilities"] = [*(kw.get("capabilities") or []), PlanningCapability(strategy=plan_strategy)]
     return Agent(**options)

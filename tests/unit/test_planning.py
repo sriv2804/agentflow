@@ -150,7 +150,7 @@ def test_revise_without_a_plan(tmp_path):
 # --- the card ----------------------------------------------------------------------
 
 def test_card(s):
-    assert s.cap.render(s.ctx).startswith("No plan yet.\nRules: plan 3-6 milestones")
+    assert s.cap.render(s.ctx).startswith("No plan yet.\nRules: create the plan before")
     s.call("plan_create", goal="quote the order", steps=STEPS, assumptions=["one delivery"])
     s.call("plan_update_step", step_id=1, status="done", result="40 left", note="substitute used")
     s.step()
@@ -162,6 +162,67 @@ def test_card(s):
         "  3. [pending] quote shipping (shipping_agent)\n"
         "Assumptions: one delivery\n"
         "Progress: 1 of 3 done; last change 1 step ago")
+
+
+# --- strategies and partial plans ---------------------------------------------------
+
+def test_built_in_strategies_and_your_own_file(tmp_path):
+    assert "3-6 milestones" in PlanningCapability(strategy="upfront").rules
+    assert PlanningCapability().rules == PlanningCapability(strategy="adaptive").rules
+    mine = tmp_path / "mine.md"
+    mine.write_text("Plan {one} step at a time.\n")
+    s = Session(tmp_path, strategy=mine)
+    assert s.cap.render(s.ctx) == "No plan yet.\nPlan {one} step at a time."
+
+
+def test_bad_strategies_are_rejected(tmp_path):
+    with pytest.raises(ValueError, match=r"Unknown plan strategy 'x'. Built in: \['adaptive', 'upfront'\]"):
+        PlanningCapability(strategy="x")
+    with pytest.raises(FileNotFoundError):
+        PlanningCapability(strategy=tmp_path / "missing.md")
+    (tmp_path / "empty.md").write_text(" \n")
+    with pytest.raises(ValueError, match="empty"):
+        PlanningCapability(strategy=tmp_path / "empty.md")
+
+
+def test_partial_plan_grows_without_a_revision(s):
+    s.call("plan_create", goal="g", steps=["check stock"], more_to_come=True)
+    assert "Progress: 0 of 1 done, more steps to come;" in s.cap.render(s.ctx)
+    assert "Every step so far is done" not in s.cap.render(s.ctx)
+    s.call("plan_update_step", step_id=1, status="done", result="lamps out, use lights")
+    assert "Every step so far is done: add the next ones" in s.cap.render(s.ctx)
+    assert describe_update(s.updates[-1]["event"], s.updates[-1]["data"]).endswith("more to come")
+
+    s.call("plan_add_steps", steps=["price lights", "ship"])
+    plan = s.ctx.state
+    assert [(x.id, x.status) for x in plan.steps] == [(1, "done"), (2, "in_progress"), (3, "pending")]
+    assert (plan.revision, plan.more_to_come) == (0, False)
+    assert s.updates[-1]["event"] == "plan_steps_added"
+    assert "more steps to come" not in s.cap.render(s.ctx)
+
+
+def test_added_steps_wait_for_the_current_one(planned):
+    planned.call("plan_add_steps", steps=["wrap up"])
+    assert planned.statuses == ["in_progress", "pending", "pending", "pending"]
+
+
+def test_add_steps_rejects_bad_input(planned, tmp_path):
+    with pytest.raises(ValueError, match="no plan yet"):
+        Session(tmp_path / "other").call("plan_add_steps", steps=["a"])
+    with pytest.raises(ValueError, match="at most 8 unfinished"):
+        planned.call("plan_add_steps", steps=[f"s{i}" for i in range(6)])
+    with pytest.raises(ValueError, match="more_to_come must be"):
+        planned.call("plan_add_steps", steps=["a"], more_to_come="yes")
+    planned.call("plan_update_step", step_id=1, status="failed", result="r")
+    with pytest.raises(ValueError, match="step 1 failed: use plan_revise"):
+        planned.call("plan_add_steps", steps=["a"])
+    assert planned.statuses == ["failed", "pending", "pending"]
+
+
+def test_unfinished_partial_plan_can_stall(s):
+    s.call("plan_create", goal="g", steps=["a"], more_to_come=True)
+    s.call("plan_update_step", step_id=1, status="done", result="r")
+    assert [s.step() for _ in range(4)][-1] == [STALL_LINE]
 
 
 # --- stalls ------------------------------------------------------------------------
@@ -233,7 +294,7 @@ def test_updates_carry_the_whole_plan(planned):
     assert (update["message_type"], update["capability"], update["agent"]) == ("capability_update", "planning", "boss")
     data = json.loads(json.dumps(update["data"]))   # what the SSE stream does
     assert {k: v for k, v in data.items() if k != "steps"} == {
-        "goal": "quote the order", "revision": 0, "done": 1, "total": 3, "current": 2}
+        "goal": "quote the order", "revision": 0, "done": 1, "total": 3, "more_to_come": False, "current": 2}
     assert data["steps"][0] == {"id": 1, "desc": "check stock", "owner": "inventory_agent", "status": "done",
                                 "result": "40 left", "note": ""}
     assert [e["type"] for e in planned.tracer.events] == ["plan_created", "plan_step_updated"]
@@ -304,6 +365,11 @@ def test_planner_agent_runs_a_plan_end_to_end(tmp_path, monkeypatch):
     assert "EXCEPTION : a plan already exists" in prompts[2]
     assert "1. [done] check stock (inventory_agent) -> 40 left" in prompts[3]
     assert (agent.reset_trail_on_handoff, agent.trail_keep, agent.pin_user_request) == (False, 10, True)
+
+
+def test_planner_agent_takes_a_strategy(tmp_path, monkeypatch):
+    agent = make_planner(tmp_path, monkeypatch, [], plan_strategy="upfront")
+    assert "3-6 milestones" in agent.capabilities["planning"].rules
 
 
 def test_planner_agent_options_can_be_overridden(tmp_path, monkeypatch):
