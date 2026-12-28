@@ -40,7 +40,7 @@ def make_agent(responses, **options):
         llm_cls.return_value.invoke = AsyncMock(side_effect=responses)
         agent = Agent(agent_name="boss", model_name="test-model", tool_grps=[], always_on_tools=[echo],
                       execution_prompt_path=Path("/fake.md"), resolver="user", **options)
-    agent.successors["worker"] = MagicMock(agent_name="worker")
+    agent.successors["worker"] = MagicMock(agent_name="worker", **{"get_description.return_value": "does the work"})
     return agent
 
 
@@ -61,7 +61,7 @@ def run(agent, ctx, sender, data, replies=()):
     session.channel.send_to_client = AsyncMock()
     session.channel.receive_from_client = AsyncMock(side_effect=list(replies))
     flow_ctx = FlowContext.__new__(FlowContext)
-    flow_ctx.flow_description, flow_ctx.agents_description = "A flow.", {}
+    flow_ctx.flow_description = "A flow."
     return asyncio.run(agent.execute(session, ctx, flow_ctx, Edge(callee=sender, call_to="boss", data=data)))
 
 
@@ -89,10 +89,11 @@ def test_default_prompt_matches_the_template_filled_as_before():
     run(agent, ctx, "user", "ship it to Delhi")
     run(agent, ctx, "worker", "result 1")
 
-    def expected(senders, history, scratchpad, calls):
+    def expected(history, scratchpad, calls):
         return TEMPLATE.format(
             agent_name="boss", flow_description="A flow.",
-            connected_agents_context=str({s: None for s in senders}), execution_prompt="Coordinate.",
+            connected_agents_context='- "worker" -> worker: does the work\n'
+            '- "end" -> finish and send your answer to the user', execution_prompt="Coordinate.",
             always_on_tools="NAME : echo\nDESCRIPTION : Repeat a word\nARGS:\n word (str) - the word\n\n",
             tool_group_summary="", max_loaded_groups=3, summary="", conversation_history=history,
             scratchpad=scratchpad, tool_call_history=calls, recent_errors="None", working_memory="(empty)")
@@ -101,10 +102,10 @@ def test_default_prompt_matches_the_template_filled_as_before():
     call = "TOOL: echo | ARGS: {'word': 'hi'} | RESULT: echo hi | ERROR: None\n"
     empty = "(empty — this is your first step)"
     assert prompts(agent) == [
-        expected(["user"], request, empty, ""),
-        expected(["user"], request,
+        expected(request, empty, ""),
+        expected(request,
                  "[REASONING TRAIL]\n----[THOUGHT] try----\n----[TOOL CALL] echo({'word': 'hi'}) -> echo hi----\n", call),
-        expected(["user", "worker"], request + "ROLE : boss CONTENT : [to worker] task: step 1\n"
+        expected(request + "ROLE : boss CONTENT : [to worker] task: step 1\n"
                  "ROLE : worker CONTENT : result 1\n", empty, call),
     ]
 

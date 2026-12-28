@@ -4,7 +4,6 @@ from dataclasses import dataclass, field
 from src.runtime.channel import AsyncChannel
 from src.core.memory import MemoryManager
 from src.tools.common import ToolCall, ToolManager
-from src.core.flow import AgentsFlow
 from pathlib import Path
 from src.core.trace import Tracer, NOOP_TRACER
 from src.core.mcp_session import McpConnections
@@ -25,18 +24,6 @@ class AgentContext:
         self.tool_manager = tool_manager
     
 
-class FlowContext:
-    def __init__(self, flow: AgentsFlow, flow_description: str = ""):
-        self.flow = flow
-        self.flow_description: str = flow_description
-        self.agents_description: Dict[str, Any] = {}
-        for agent in flow.get_agents_list():
-            self.agents_description[agent.agent_name] = agent.get_description
-    
-    def get_agent_description(self, agent_name : str):
-        if agent_name in self.agents_description:
-            return self.agents_description.get(agent_name, "")
-        
 class SessionContext:
     """
     session scoped container for agent

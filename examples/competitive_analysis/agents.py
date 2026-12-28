@@ -57,6 +57,7 @@ After a successful run, save the research + delegation plan as a skill:
         always_on_tools=[load_tool_group],
         execution_prompt_path=PROMPTS_DIR / "researcher.md",
         resolver="orchestrator",
+        description="researches one tool on the web and returns findings",
     )
 
     report_generator = Agent(
@@ -65,6 +66,7 @@ After a successful run, save the research + delegation plan as a skill:
         always_on_tools=[load_tool_group],
         execution_prompt_path=PROMPTS_DIR / "report_generator.md",
         resolver="orchestrator",
+        description="writes the findings up as a markdown report and returns its path",
     )
 
     orchestrator = Agent(
@@ -73,6 +75,7 @@ After a successful run, save the research + delegation plan as a skill:
         always_on_tools=[load_tool_group],
         execution_prompt_path=PROMPTS_DIR / "orchestrator.md",
         resolver="user",
+        description="plans the analysis, delegates the work and answers the user",
     )
 
     # Routing: orchestrator delegates downstream

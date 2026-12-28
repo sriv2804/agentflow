@@ -16,6 +16,7 @@ def build_multi_step_delegation_flow() -> Tuple[AgentsFlow, FlowContext]:
         always_on_tools=[],
         execution_prompt_path=PROMPTS_DIR / "orchestrator.md",
         resolver="user",
+        description="splits the order into steps and combines the results into a quote",
     )
     workers = [
         Agent(
@@ -24,11 +25,13 @@ def build_multi_step_delegation_flow() -> Tuple[AgentsFlow, FlowContext]:
             always_on_tools=[worker_tool],
             execution_prompt_path=PROMPTS_DIR / f"{name}.md",
             resolver="orchestrator",
+            description=description,
         )
-        for name, worker_tool in (
-            ("inventory_agent", check_stock),
-            ("pricing_agent", get_price),
-            ("shipping_agent", quote_shipping),
+        for name, worker_tool, description in (
+            ("inventory_agent", check_stock,
+             "checks one item's stock and unit weight, or suggests a substitute"),
+            ("pricing_agent", get_price, "prices one item for a given quantity"),
+            ("shipping_agent", quote_shipping, "quotes one delivery from its total weight and city"),
         )
     ]
     # delegate with yield_action="<worker>"; workers hand back with yield_action="orchestrator"

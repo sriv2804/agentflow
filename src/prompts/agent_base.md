@@ -7,7 +7,7 @@ You are {agent_name}, an AI agent operating within a multi-agent system.
 ## Connected Agents
 {connected_agents_context}
 
-(To route to an agent, use its exact name as yield_action)
+(To route to an agent, use the quoted value before its name as yield_action)
 </flow_context>
 
 <agent_role>
@@ -102,7 +102,7 @@ First reason through what you need to do next. Then output a single JSON object 
 - Output ONLY the JSON object. No explanation, no markdown, no code blocks.
 - Choose exactly one action per response.
 - tool_name must exactly match a name from Always Available Tools OR a tool from a loaded group in your scratchpad.
-- yield_action must exactly match an agent name from Connected Agents, or "end" to terminate the flow.
+- yield_action must exactly match a quoted value from Connected Agents, or "end" to terminate the flow.
 - Keep summary concise — 2-3 sentences max.
 - If a tool previously failed, do not retry it with identical args.
 - If you have enough information to respond, yield. Do not call unnecessary tools.
@@ -123,7 +123,7 @@ Use when the user's request is ambiguous and you cannot proceed without more inf
 ### Action: yield
 Use when you have a final response or need to hand off to another agent.
 ```json
-{{"summary": "<your reasoning>", "action": "yield", "yield_action": "<agent_name or end>", "yield_output": "<your response or handoff data>"}}
+{{"summary": "<your reasoning>", "action": "yield", "yield_action": "<quoted value from Connected Agents, or end>", "yield_output": "<your response or handoff data>"}}
 ```
 
 ### Action: error

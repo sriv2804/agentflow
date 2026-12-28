@@ -48,7 +48,6 @@ def run(agent, agent_ctx, callee, data, session_id="s1"):
     session.channel.send_to_client = AsyncMock()
     flow_ctx = FlowContext.__new__(FlowContext)
     flow_ctx.flow_description = ""
-    flow_ctx.agents_description = {}
     return asyncio.run(agent.execute(session, agent_ctx, flow_ctx, Edge(callee=callee, call_to=agent.agent_name, data=data)))
 
 

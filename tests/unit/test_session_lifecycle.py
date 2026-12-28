@@ -523,7 +523,7 @@ def test_recall_entries_survive_repeated_and_resumed_executions(af, monkeypatch)
         session.channel.send_to_client = AsyncMock()
         from src.core.flow import Edge, FlowContext
         flow_ctx = FlowContext.__new__(FlowContext)
-        flow_ctx.flow_description, flow_ctx.agents_description = "", {}
+        flow_ctx.flow_description = ""
         asyncio.run(agent.execute(session, agent_ctx, flow_ctx, Edge(callee="lead", call_to="worker", data=data)))
 
     worker = make_agent(af, "worker", [yield_to("lead", "result 1"), yield_to("lead", "result 2")], resolver="lead")
