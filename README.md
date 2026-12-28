@@ -319,6 +319,17 @@ A capability (`src/core/capability.py`) adds behaviour to one agent without chan
 
 A hook that raises is recorded as a `capability_error` trace event and the run continues. `notify()` sends the client a `capability_update` message; the SSE stream forwards it like any other.
 
+**Planning** (`src/capabilities/planning.py`) gives an orchestrator an explicit plan. `planner_agent(...)` takes the same arguments as `Agent` and adds the capability, a kept reasoning trail and the pinned user request:
+
+```python
+orchestrator = planner_agent(agent_name="orchestrator", resolver="user", ...)
+```
+
+- The LLM writes the plan with `plan_create`, closes steps with `plan_update_step` and changes course with `plan_revise`. The code starts the next step, and every prompt shows the plan with each step's result.
+- If nothing changes for 4 iterations, or the same subtask goes to the same agent twice, the trail gets a one-time note to revise the plan or explain.
+- The plan is saved as `plan.json` in the session's directory, so a resumed session continues it. One agent per session can plan.
+- Clients get `plan_created`, `plan_step_updated`, `plan_revised` and `plan_stalled` updates with the whole plan. The TUI prints them.
+
 ### Wiring agents together
 
 Agents are wired into a directed graph using operator overloads:
