@@ -304,6 +304,32 @@ Agent(
 - `model_name`, `model_backend` (optional) — override the `config.yaml` default for this agent only.
 - `reset_trail_on_handoff`, `trail_keep`, `pin_user_request`, `max_history` — optional context settings, mainly for orchestrators. See [Context options](#context-options).
 - `resolver` — either `"user"` (clarifications go to the human over the channel) or another agent's name (clarifications are routed to that agent by the flow).
+- `capabilities` (optional) — extra behaviour for this agent. See [Capabilities](#capabilities).
+
+### Capabilities
+
+A capability (`src/core/capability.py`) adds behaviour to one agent without changing the loop: always-on tools, a section of the prompt, notes in the reasoning trail and updates for the client. An agent without capabilities gets the same prompt as before.
+
+| Hook | When it runs |
+| --- | --- |
+| `bind` | once per session, before the first prompt |
+| `render` | before every LLM call; returns the text of its prompt section |
+| `after_step` | after each parsed LLM reply, and again once a tool has run; returns lines for the trail |
+| `on_handoff` | at yield, before the trail reset and the history save |
+
+A hook that raises is recorded as a `capability_error` trace event and the run continues. `notify()` sends the client a `capability_update` message; the SSE stream forwards it like any other.
+
+**Planning** (`src/capabilities/planning.py`) gives an orchestrator an explicit plan. `planner_agent(...)` takes the same arguments as `Agent` and adds the capability, a kept reasoning trail and the pinned user request:
+
+```python
+orchestrator = planner_agent(agent_name="orchestrator", resolver="user", ...)
+```
+
+- The LLM writes the plan with `plan_create`, closes steps with `plan_update_step`, extends it with `plan_add_steps` and changes course with `plan_revise`. The code starts the next step, and every prompt shows the plan with each step's result.
+- `plan_strategy` sets the planning guidance shown to the LLM. `"adaptive"` (the default) plans the steps it can already see and adds the rest as results come in; `"upfront"` plans everything at once. For your own, pass a `Path` to a text file. A strategy only changes the guidance: the tools and their checks stay the same.
+- If the plan is not updated for 10 replies (handoffs, tool calls or questions to the user), or the same request goes to the same agent twice, the trail gets one note about a possible stall. It is only a warning: the agent decides whether to carry on or revise the plan. `PlanningCapability(stall_after=...)` changes the limit.
+- The plan is saved as `plan.json` in the session's directory, so a resumed session continues it. One agent per session can plan.
+- Clients get `plan_created`, `plan_step_updated`, `plan_steps_added`, `plan_revised` and `plan_stalled` updates with the whole plan. The TUI prints them.
 
 ### Wiring agents together
 

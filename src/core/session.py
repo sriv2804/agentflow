@@ -16,6 +16,8 @@ class AgentContext:
     tool_manager : Optional[ToolManager] = None
     # recall store turn index for this agent in this session; kept across execute() calls
     recall_turn : int = 0
+    # parsed LLM replies of this agent in this session; kept across execute() calls
+    iteration : int = 0
     
     def set_memory_manager(self, memory_manager: MemoryManager) -> None:
         self.memory_manager = memory_manager

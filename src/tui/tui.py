@@ -21,6 +21,7 @@ import yaml
 from colorama import Fore, Style, just_fix_windows_console
 from dotenv import load_dotenv
 
+from src.capabilities.planning import describe_update
 from src.runtime.channel import AsyncChannel, ChannelClosed
 from src.runtime.run_context import AgentRunContext, run_on_channel
 from src.runtime.scheduler import close_channel_when_done
@@ -65,6 +66,17 @@ def print_info(agent: str, content: str):
     if content.startswith(TOOL_PREFIX):
         content = f"{Style.DIM}→ tool: {content[len(TOOL_PREFIX):]}{Style.NORMAL}"
     print(paint(agent, f"[{agent}] {content}"), flush=True)
+
+
+def print_capability_update(msg: dict):
+    if msg.get("capability") != "planning":
+        return
+    event = msg.get("event", "")
+    text = describe_update(event, msg.get("data", {}))
+    if event == "plan_stalled":
+        print(f"{Fore.RED}{text}{Style.RESET_ALL}", flush=True)
+    else:
+        print(paint(msg.get("agent", "agent"), text), flush=True)
 
 
 def session_dir(config: dict, session_id: str) -> Path:
@@ -175,6 +187,8 @@ async def converse(channel: AsyncChannel, query: str | None, config: dict, sessi
 
         if msg_type == "info":
             print_info(agent, content)
+        elif msg_type == "capability_update":
+            print_capability_update(msg)
         elif msg_type == "response":
             await channel.send_to_agent(await ask_user(agent, content))
         elif msg_type == "done":
